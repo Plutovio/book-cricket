@@ -106,7 +106,7 @@
 
   <!-- Top Cricket-Pitch Green Header -->
   <header class="bg-emerald-900 text-amber-50 shadow-md sticky top-0 z-40">
-    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
         <span class="text-2xl" aria-hidden="true">🏏</span>
         <div>
@@ -115,13 +115,30 @@
         </div>
       </div>
 
+      <!-- Logged-in Navigation Tabs -->
+      <nav id="mainNavTabs" class="hidden items-center gap-1 bg-emerald-950/50 p-1 rounded-xl">
+        <button id="navPlayBtn" onclick="switchAppView('play')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-700 text-white">
+          Play Match
+        </button>
+        <button id="navStatsBtn" onclick="switchAppView('stats')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-200 hover:text-white">
+          Player Stats
+        </button>
+      </nav>
+
       <div class="flex items-center gap-2">
+        <div id="userBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-800/80 border border-emerald-700 text-xs font-bold">
+          <span id="userBadgeAvatar">🏏</span>
+          <span id="userBadgeName" class="max-w-[90px] truncate">Player</span>
+        </div>
         <button id="soundToggleBtn" onclick="toggleSound()" class="p-2 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-emerald-100 text-xs font-semibold transition flex items-center gap-1" title="Toggle Sound">
           <span id="soundIcon">🔊</span>
           <span class="hidden sm:inline" id="soundLabel">Sound On</span>
         </button>
         <button id="leaveMatchBtn" onclick="leaveMatch()" class="hidden px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold transition">
           Leave
+        </button>
+        <button id="logoutBtn" onclick="logoutUser()" class="hidden px-2.5 py-1.5 rounded-lg bg-stone-700 hover:bg-stone-600 text-stone-100 text-xs font-semibold transition">
+          Log Out
         </button>
       </div>
     </div>
@@ -133,8 +150,78 @@
   <!-- Main Content Area -->
   <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
 
+    <!-- SCREEN 0: AUTHENTICATION (LOGIN / REGISTER) -->
+    <section id="authScreen" class="max-w-md mx-auto w-full">
+      <div class="bg-white rounded-2xl shadow-md border border-stone-200 overflow-hidden">
+        <div class="bg-emerald-900 text-amber-50 p-6 text-center">
+          <div class="text-4xl mb-2">🏏</div>
+          <h2 class="text-2xl font-extrabold font-serif-book">Cricket Club Pavilion</h2>
+          <p class="text-xs text-emerald-200 mt-1">Sign in to track your career batting, bowling & head-to-head stats</p>
+        </div>
+
+        <!-- Auth Tabs -->
+        <div class="grid grid-cols-2 border-b border-stone-200 bg-stone-50">
+          <button id="tabSignIn" onclick="switchAuthTab('signin')" class="py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-emerald-700 text-emerald-900 bg-white">
+            Sign In
+          </button>
+          <button id="tabRegister" onclick="switchAuthTab('register')" class="py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-stone-500 hover:text-stone-800">
+            Create Account
+          </button>
+        </div>
+
+        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="p-6 space-y-4">
+          <div>
+            <label for="authUsername" class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1">Username</label>
+            <input id="authUsername" type="text" required maxlength="16" placeholder="e.g., Virat18"
+              class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 outline-none text-sm font-semibold bg-stone-50" />
+          </div>
+
+          <div>
+            <label for="authPassword" class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1">Password</label>
+            <input id="authPassword" type="password" required minlength="4" placeholder="••••••••"
+              class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 outline-none text-sm font-semibold bg-stone-50" />
+          </div>
+
+          <!-- Registration-only fields -->
+          <div id="registerFields" class="hidden space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Choose Avatar</label>
+              <div id="avatarPicker" class="grid grid-cols-6 gap-2">
+                <button type="button" onclick="selectAvatar('🏏', this)" class="avatar-opt py-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-xl transition">🏏</button>
+                <button type="button" onclick="selectAvatar('🔴', this)" class="avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition">🔴</button>
+                <button type="button" onclick="selectAvatar('🏆', this)" class="avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition">🏆</button>
+                <button type="button" onclick="selectAvatar('👑', this)" class="avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition">👑</button>
+                <button type="button" onclick="selectAvatar('⚡', this)" class="avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition">⚡</button>
+                <button type="button" onclick="selectAvatar('🦁', this)" class="avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition">🦁</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="authClub" class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1">Club / City (Optional)</label>
+              <input id="authClub" type="text" maxlength="24" placeholder="e.g., Mumbai Mavericks"
+                class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 outline-none text-sm font-semibold bg-stone-50" />
+            </div>
+          </div>
+
+          <button id="authSubmitBtn" type="submit" class="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm shadow-sm transition">
+            Sign In
+          </button>
+
+          <div class="relative flex py-1 items-center">
+            <div class="flex-grow border-t border-stone-200"></div>
+            <span class="flex-shrink mx-3 text-[11px] font-bold uppercase text-stone-400">or</span>
+            <div class="flex-grow border-t border-stone-200"></div>
+          </div>
+
+          <button type="button" onclick="playAsGuest()" class="w-full py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs border border-stone-300 transition">
+            Play as Guest (Stats saved locally for session)
+          </button>
+        </form>
+      </div>
+    </section>
+
     <!-- Connection Status Indicator -->
-    <div id="connBanner" class="mb-4 px-4 py-2.5 rounded-xl bg-stone-200 border border-stone-300 text-stone-800 text-xs font-semibold flex items-center justify-between transition-colors">
+    <div id="connBanner" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-stone-200 border border-stone-300 text-stone-800 text-xs font-semibold flex items-center justify-between transition-colors">
       <div class="flex items-center gap-2">
         <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-stone-500"></span>
         <span id="connStatusText">Ready — Create or Join a Room</span>
@@ -143,16 +230,16 @@
     </div>
 
     <!-- SCREEN 1: HOME / LOBBY -->
-    <section id="homeScreen" class="space-y-6">
+    <section id="homeScreen" class="hidden space-y-6">
       <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-7">
         <div class="text-center mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-emerald-950 font-serif-book">Play Book Cricket Anywhere</h2>
           <p class="text-sm text-stone-600 mt-1">Challenge your friend in another city. Create a room and share the code or invite link!</p>
         </div>
 
-        <!-- Display Name Input -->
+        <!-- Display Name Input (Pre-filled from logged-in profile) -->
         <div class="max-w-md mx-auto mb-6">
-          <label for="playerNameInput" class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Your Display Name</label>
+          <label for="playerNameInput" class="block text-xs font-bold uppercase tracking-wider text-stone-500 mb-1.5">Match Display Name</label>
           <input id="playerNameInput" type="text" maxlength="16" placeholder="e.g., Virat, Rohit, Dhoni..."
             class="w-full px-4 py-3 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 outline-none text-sm font-semibold bg-stone-50" />
         </div>
@@ -456,11 +543,593 @@
       </div>
     </section>
 
+    <!-- SCREEN 6: PLAYER STATS PAGE -->
+    <section id="statsScreen" class="hidden space-y-5">
+      <!-- Top Bar: Player Switcher + Export/Import -->
+      <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="statsAvatar" class="w-12 h-12 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-2xl">🏏</div>
+          <div>
+            <h2 id="statsPlayerName" class="text-lg sm:text-xl font-extrabold text-emerald-950 leading-tight">Player Name</h2>
+            <p id="statsPlayerClub" class="text-xs text-stone-500 font-medium">Independent Cricketer</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="statsPlayerSelect" onchange="renderStatsPage()" class="px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 text-xs font-bold text-stone-800 outline-none">
+            <option value="me">My Stats</option>
+          </select>
+          <button onclick="exportProfileJSON()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold transition" title="Export Profile & Stats">
+            ⬇️ Export
+          </button>
+          <label class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold transition cursor-pointer" title="Import Profile & Stats">
+            ⬆️ Import
+            <input type="file" accept=".json" onchange="importProfileJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Career Overview Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold uppercase text-stone-400">Matches</div>
+          <div id="stMatches" class="text-2xl font-extrabold text-stone-900 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold uppercase text-emerald-600">Wins</div>
+          <div id="stWins" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold uppercase text-red-500">Losses</div>
+          <div id="stLosses" class="text-2xl font-extrabold text-red-600 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 shadow-sm text-center">
+          <div class="text-[11px] font-bold uppercase text-amber-600">Ties</div>
+          <div id="stTies" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+        </div>
+        <div class="col-span-2 sm:col-span-1 bg-emerald-900 text-white rounded-2xl p-4 shadow-sm text-center">
+          <div class="text-[11px] font-bold uppercase text-emerald-300">Win Rate</div>
+          <div id="stWinRate" class="text-2xl font-extrabold mt-1">0%</div>
+        </div>
+      </div>
+
+      <!-- Head-to-Head Banner (Shown when viewing opponent or when H2H exists) -->
+      <div id="h2hCard" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-900">⚔️ Head-to-Head vs <span id="h2hOppName">Opponent</span></div>
+          <div id="h2hRecordText" class="text-sm font-bold text-amber-950 mt-0.5">0 Wins • 0 Losses • 0 Ties</div>
+        </div>
+      </div>
+
+      <!-- Batting & Bowling Stats Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Batting -->
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5">
+          <h3 class="text-sm font-extrabold uppercase tracking-wider text-emerald-900 mb-3 flex items-center gap-2">
+            <span>🏏</span> Batting Career
+          </h3>
+          <div class="grid grid-cols-2 gap-y-2.5 gap-x-4 text-sm">
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Innings</span><span id="stBatInn" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Total Runs</span><span id="stBatRuns" class="font-bold text-emerald-800">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Highest Score</span><span id="stBatHS" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Average</span><span id="stBatAvg" class="font-bold">0.00</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Strike Rate</span><span id="stBatSR" class="font-bold">0.00</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Balls Faced</span><span id="stBatBalls" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Fours (4s)</span><span id="stBat4s" class="font-bold text-blue-700">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Sixes (6s)</span><span id="stBat6s" class="font-bold text-purple-700">0</span></div>
+            <div class="flex justify-between"><span class="text-stone-500">Not Outs</span><span id="stBatNO" class="font-bold">0</span></div>
+            <div class="flex justify-between"><span class="text-stone-500">Ducks (0)</span><span id="stBatDucks" class="font-bold text-red-600">0</span></div>
+          </div>
+        </div>
+
+        <!-- Bowling -->
+        <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5">
+          <h3 class="text-sm font-extrabold uppercase tracking-wider text-blue-900 mb-3 flex items-center gap-2">
+            <span>🥎</span> Bowling Career
+          </h3>
+          <div class="grid grid-cols-2 gap-y-2.5 gap-x-4 text-sm">
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Innings</span><span id="stBowlInn" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Wickets</span><span id="stBowlWkts" class="font-bold text-blue-800">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Balls Bowled</span><span id="stBowlBalls" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Runs Conceded</span><span id="stBowlRuns" class="font-bold">0</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Economy</span><span id="stBowlEcon" class="font-bold">0.00</span></div>
+            <div class="flex justify-between border-b border-stone-100 pb-1"><span class="text-stone-500">Best Figures</span><span id="stBowlBest" class="font-bold">0/0</span></div>
+          </div>
+
+          <!-- Page Outcome Breakdown Chart -->
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-stone-400 mt-5 mb-2.5">Page Outcome Breakdown</h4>
+          <div id="outcomeChart" class="space-y-2 text-xs">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Match History -->
+      <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5">
+        <h3 class="text-sm font-extrabold uppercase tracking-wider text-stone-500 mb-3">📜 Recent Match History</h3>
+        <div id="matchHistoryList" class="space-y-2.5">
+          <p class="text-xs text-stone-400 italic">No matches played yet.</p>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- PeerJS & Game Logic -->
   <script>
-    // PeerJS & Match State
+    // ==========================================
+    // 1. USER ACCOUNTS, AUTH & STATS STORAGE
+    // ==========================================
+    const STORAGE_USERS_KEY = 'bc_users_v1';
+    const STORAGE_SESSION_KEY = 'bc_session_v1';
+    const STORAGE_OPPONENTS_KEY = 'bc_opponents_v1';
+
+    let currentUser = null;
+    let authMode = 'signin'; // 'signin' or 'register'
+    let selectedAvatar = '🏏';
+    let connectedOpponentProfile = null; // Received via PeerJS
+
+    function createEmptyStats() {
+      return {
+        matches: 0, wins: 0, losses: 0, ties: 0,
+        bat: { innings: 0, runs: 0, balls: 0, hs: 0, hsNotOut: false, fours: 0, sixes: 0, notOuts: 0, ducks: 0 },
+        bowl: { innings: 0, wickets: 0, balls: 0, runs: 0, bestWkts: 0, bestRuns: 999 },
+        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0 },
+        history: [] // { date, opponent, format, myScore, oppScore, result }
+      };
+    }
+
+    async function hashPassword(pw) {
+      try {
+        const msgBuffer = new TextEncoder().encode(pw);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (e) {
+        // Fallback simple hash if crypto.subtle is unavailable
+        let h = 0;
+        for (let i = 0; i < pw.length; i++) {
+          h = ((h << 5) - h) + pw.charCodeAt(i);
+          h |= 0;
+        }
+        return 'fb_' + Math.abs(h).toString(16);
+      }
+    }
+
+    function getStoredUsers() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_USERS_KEY) || '{}'); }
+      catch { return {}; }
+    }
+
+    function saveStoredUsers(users) {
+      localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(users));
+    }
+
+    function getStoredOpponents() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_OPPONENTS_KEY) || '{}'); }
+      catch { return {}; }
+    }
+
+    function saveOpponentProfile(profile) {
+      if (!profile || !profile.username) return;
+      const opps = getStoredOpponents();
+      opps[profile.username.toLowerCase()] = profile;
+      localStorage.setItem(STORAGE_OPPONENTS_KEY, JSON.stringify(opps));
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      const regFields = document.getElementById('registerFields');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const tabSignIn = document.getElementById('tabSignIn');
+      const tabReg = document.getElementById('tabRegister');
+
+      if (mode === 'register') {
+        regFields.classList.remove('hidden');
+        submitBtn.textContent = 'Create Account';
+        tabReg.className = 'py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-emerald-700 text-emerald-900 bg-white';
+        tabSignIn.className = 'py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-stone-500 hover:text-stone-800';
+      } else {
+        regFields.classList.add('hidden');
+        submitBtn.textContent = 'Sign In';
+        tabSignIn.className = 'py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-emerald-700 text-emerald-900 bg-white';
+        tabReg.className = 'py-3 text-xs font-extrabold uppercase tracking-wider border-b-2 border-transparent text-stone-500 hover:text-stone-800';
+      }
+    }
+
+    function selectAvatar(emoji, btnEl) {
+      selectedAvatar = emoji;
+      document.querySelectorAll('.avatar-opt').forEach(b => {
+        b.className = 'avatar-opt py-2 rounded-xl border border-stone-200 bg-stone-50 text-xl hover:bg-stone-100 transition';
+      });
+      btnEl.className = 'avatar-opt py-2 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-xl transition';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const club = document.getElementById('authClub').value.trim();
+
+      if (!username || password.length < 4) {
+        return showToast('Enter a valid username and password (min 4 chars).', 'error');
+      }
+
+      const key = username.toLowerCase();
+      const users = getStoredUsers();
+      const pwHash = await hashPassword(password);
+
+      if (authMode === 'register') {
+        if (users[key]) {
+          return showToast('Username already exists. Please Sign In.', 'error');
+        }
+        const newUser = {
+          username,
+          passwordHash: pwHash,
+          avatar: selectedAvatar,
+          club: club || 'Independent Cricketer',
+          isGuest: false,
+          stats: createEmptyStats()
+        };
+        users[key] = newUser;
+        saveStoredUsers(users);
+        loginSuccess(newUser);
+        showToast(`Welcome to the club, ${username}!`, 'success');
+      } else {
+        const existing = users[key];
+        if (!existing || existing.passwordHash !== pwHash) {
+          return showToast('Invalid username or password.', 'error');
+        }
+        loginSuccess(existing);
+        showToast(`Welcome back, ${existing.username}!`, 'success');
+      }
+    }
+
+    function playAsGuest() {
+      const guestNum = Math.floor(100 + Math.random() * 900);
+      const guestUser = {
+        username: `Guest_${guestNum}`,
+        avatar: '🏏',
+        club: 'Guest Player',
+        isGuest: true,
+        stats: createEmptyStats()
+      };
+      loginSuccess(guestUser);
+      showToast('Playing as Guest', 'success');
+    }
+
+    function loginSuccess(user) {
+      currentUser = user;
+      if (!user.isGuest) {
+        localStorage.setItem(STORAGE_SESSION_KEY, user.username.toLowerCase());
+      }
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('mainNavTabs').classList.remove('hidden');
+      document.getElementById('mainNavTabs').classList.add('flex');
+      document.getElementById('userBadge').classList.remove('hidden');
+      document.getElementById('userBadge').classList.add('flex');
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      document.getElementById('connBanner').classList.remove('hidden');
+
+      document.getElementById('userBadgeAvatar').textContent = user.avatar || '🏏';
+      document.getElementById('userBadgeName').textContent = user.username;
+      document.getElementById('playerNameInput').value = user.username;
+
+      switchAppView('play');
+    }
+
+    function logoutUser() {
+      leaveMatch();
+      currentUser = null;
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+      document.getElementById('mainNavTabs').classList.add('hidden');
+      document.getElementById('mainNavTabs').classList.remove('flex');
+      document.getElementById('userBadge').classList.add('hidden');
+      document.getElementById('userBadge').classList.remove('flex');
+      document.getElementById('logoutBtn').classList.add('hidden');
+      document.getElementById('connBanner').classList.add('hidden');
+      document.getElementById('homeScreen').classList.add('hidden');
+      document.getElementById('statsScreen').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+    }
+
+    function switchAppView(view) {
+      const playBtn = document.getElementById('navPlayBtn');
+      const statsBtn = document.getElementById('navStatsBtn');
+
+      if (view === 'stats') {
+        playBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-200 hover:text-white';
+        statsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-700 text-white';
+        ['homeScreen', 'lobbyScreen', 'tossScreen', 'gameScreen', 'summaryScreen'].forEach(id => {
+          document.getElementById(id).classList.add('hidden');
+        });
+        document.getElementById('statsScreen').classList.remove('hidden');
+        populateStatsDropdown();
+        renderStatsPage();
+      } else {
+        statsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-emerald-200 hover:text-white';
+        playBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-700 text-white';
+        document.getElementById('statsScreen').classList.add('hidden');
+        if (matchData) {
+          renderMatchState();
+        } else {
+          showScreen('homeScreen');
+        }
+      }
+    }
+
+    function persistCurrentUserStats() {
+      if (!currentUser || currentUser.isGuest) return;
+      const users = getStoredUsers();
+      users[currentUser.username.toLowerCase()] = currentUser;
+      saveStoredUsers(users);
+    }
+
+    // Export / Import Profile JSON
+    function exportProfileJSON() {
+      if (!currentUser) return;
+      const dataStr = JSON.stringify(currentUser, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${currentUser.username}_book_cricket_profile.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Profile exported!', 'success');
+    }
+
+    function importProfileJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.username || !imported.stats) {
+            return showToast('Invalid profile JSON file.', 'error');
+          }
+          currentUser.stats = imported.stats;
+          currentUser.avatar = imported.avatar || currentUser.avatar;
+          currentUser.club = imported.club || currentUser.club;
+          persistCurrentUserStats();
+          renderStatsPage();
+          showToast('Stats imported successfully!', 'success');
+        } catch {
+          showToast('Could not parse JSON file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function populateStatsDropdown() {
+      const select = document.getElementById('statsPlayerSelect');
+      select.innerHTML = `<option value="me">My Stats (${currentUser.username})</option>`;
+      if (connectedOpponentProfile) {
+        select.innerHTML += `<option value="connected">Live Opponent (${connectedOpponentProfile.username})</option>`;
+      }
+      const opps = getStoredOpponents();
+      Object.values(opps).forEach(opp => {
+        if (!connectedOpponentProfile || opp.username.toLowerCase() !== connectedOpponentProfile.username.toLowerCase()) {
+          select.innerHTML += `<option value="opp_${opp.username.toLowerCase()}">${opp.username} (Past Opponent)</option>`;
+        }
+      });
+    }
+
+    function renderStatsPage() {
+      if (!currentUser) return;
+      const sel = document.getElementById('statsPlayerSelect').value;
+      let profile = currentUser;
+      let isViewingOpponent = false;
+
+      if (sel === 'connected' && connectedOpponentProfile) {
+        profile = connectedOpponentProfile;
+        isViewingOpponent = true;
+      } else if (sel.startsWith('opp_')) {
+        const key = sel.replace('opp_', '');
+        const opps = getStoredOpponents();
+        if (opps[key]) {
+          profile = opps[key];
+          isViewingOpponent = true;
+        }
+      }
+
+      const st = profile.stats || createEmptyStats();
+      document.getElementById('statsAvatar').textContent = profile.avatar || '🏏';
+      document.getElementById('statsPlayerName').textContent = profile.username;
+      document.getElementById('statsPlayerClub').textContent = profile.club || 'Independent Cricketer';
+
+      // Career Overview
+      document.getElementById('stMatches').textContent = st.matches;
+      document.getElementById('stWins').textContent = st.wins;
+      document.getElementById('stLosses').textContent = st.losses;
+      document.getElementById('stTies').textContent = st.ties;
+      const winRate = st.matches > 0 ? Math.round((st.wins / st.matches) * 100) : 0;
+      document.getElementById('stWinRate').textContent = `${winRate}%`;
+
+      // Head-to-Head
+      const h2hCard = document.getElementById('h2hCard');
+      if (isViewingOpponent) {
+        const myHist = currentUser.stats.history || [];
+        const vsMatches = myHist.filter(m => m.opponent.toLowerCase() === profile.username.toLowerCase());
+        const w = vsMatches.filter(m => m.result === 'Won').length;
+        const l = vsMatches.filter(m => m.result === 'Lost').length;
+        const t = vsMatches.filter(m => m.result === 'Tied').length;
+        document.getElementById('h2hOppName').textContent = profile.username;
+        document.getElementById('h2hRecordText').textContent = `Your Record: ${w} Won • ${l} Lost • ${t} Tied`;
+        h2hCard.classList.remove('hidden');
+      } else {
+        h2hCard.classList.add('hidden');
+      }
+
+      // Batting
+      const b = st.bat;
+      const dismissals = Math.max(0, b.innings - b.notOuts);
+      const avg = dismissals > 0 ? (b.runs / dismissals).toFixed(2) : b.runs.toFixed(2);
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(2) : '0.00';
+
+      document.getElementById('stBatInn').textContent = b.innings;
+      document.getElementById('stBatRuns').textContent = b.runs;
+      document.getElementById('stBatHS').textContent = `${b.hs}${b.hsNotOut ? '*' : ''}`;
+      document.getElementById('stBatAvg').textContent = avg;
+      document.getElementById('stBatSR').textContent = sr;
+      document.getElementById('stBatBalls').textContent = b.balls;
+      document.getElementById('stBat4s').textContent = b.fours;
+      document.getElementById('stBat6s').textContent = b.sixes;
+      document.getElementById('stBatNO').textContent = b.notOuts;
+      document.getElementById('stBatDucks').textContent = b.ducks;
+
+      // Bowling
+      const bw = st.bowl;
+      const econ = bw.balls > 0 ? ((bw.runs / bw.balls) * 6).toFixed(2) : '0.00';
+      const bestFig = bw.innings > 0 ? `${bw.bestWkts}/${bw.bestRuns === 999 ? 0 : bw.bestRuns}` : '0/0';
+      document.getElementById('stBowlInn').textContent = bw.innings;
+      document.getElementById('stBowlWkts').textContent = bw.wickets;
+      document.getElementById('stBowlBalls').textContent = bw.balls;
+      document.getElementById('stBowlRuns').textContent = bw.runs;
+      document.getElementById('stBowlEcon').textContent = econ;
+      document.getElementById('stBowlBest').textContent = bestFig;
+
+      // Page Outcome Breakdown Chart
+      const out = st.outcomes || { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0 };
+      const totalOut = Object.values(out).reduce((a, c) => a + c, 0) || 1;
+      const bars = [
+        { label: 'Page ..2 (2 Runs)', count: out['2'] || 0, color: 'bg-emerald-600' },
+        { label: 'Page ..4 (FOUR)', count: out['4'] || 0, color: 'bg-blue-600' },
+        { label: 'Page ..6 (SIXER)', count: out['6'] || 0, color: 'bg-purple-600' },
+        { label: 'Page ..8 (1 Run)', count: out['8'] || 0, color: 'bg-amber-500' },
+        { label: 'Page ..0 (OUT)', count: out['0'] || 0, color: 'bg-red-600' }
+      ];
+      document.getElementById('outcomeChart').innerHTML = bars.map(bar => {
+        const pct = Math.round((bar.count / totalOut) * 100);
+        return `
+          <div>
+            <div class="flex justify-between font-semibold text-stone-600 mb-0.5">
+              <span>${bar.label}</span>
+              <span>${bar.count} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+              <div class="${bar.color} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Recent Match History
+      const histList = document.getElementById('matchHistoryList');
+      if (!st.history || st.history.length === 0) {
+        histList.innerHTML = '<p class="text-xs text-stone-400 italic">No matches played yet.</p>';
+      } else {
+        histList.innerHTML = st.history.slice(0, 10).map(m => {
+          let badgeCls = 'bg-amber-100 text-amber-800';
+          if (m.result === 'Won') badgeCls = 'bg-emerald-100 text-emerald-800';
+          if (m.result === 'Lost') badgeCls = 'bg-red-100 text-red-700';
+          return `
+            <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs">
+              <div>
+                <div class="font-bold text-stone-800">vs ${m.opponent} <span class="text-stone-400 font-normal">• ${m.date}</span></div>
+                <div class="text-stone-500 mt-0.5">${m.format} • You: <span class="font-semibold text-stone-700">${m.myScore}</span> | Opp: <span class="font-semibold text-stone-700">${m.oppScore}</span></div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full font-extrabold uppercase ${badgeCls}">${m.result}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // Record Match Stats when Match Finishes
+    function recordMatchStats() {
+      if (!currentUser || !matchData || matchData.statsRecorded) return;
+      matchData.statsRecorded = true;
+
+      const s1 = matchData.scores[1];
+      const s2 = matchData.scores[2];
+      // Determine which innings I batted & bowled
+      // In 2nd innings, matchData.battingRole is the 2nd innings batter
+      const inn2BatRole = matchData.battingRole;
+      const inn1BatRole = inn2BatRole === 'host' ? 'guest' : 'host';
+
+      const myBatInn = (myRole === inn1BatRole) ? s1 : s2;
+      const myBowlInn = (myRole === inn1BatRole) ? s2 : s1;
+      const oppName = myRole === 'host' ? (matchData.guest?.name || 'Opponent') : matchData.host.name;
+
+      const st = currentUser.stats;
+      st.matches += 1;
+
+      let resultLabel = 'Tied';
+      if (matchData.winnerRole === myRole) {
+        st.wins += 1;
+        resultLabel = 'Won';
+      } else if (matchData.winnerRole !== 'draw') {
+        st.losses += 1;
+        resultLabel = 'Lost';
+      } else {
+        st.ties += 1;
+      }
+
+      // Batting stats update
+      if (myBatInn.balls > 0) {
+        st.bat.innings += 1;
+        st.bat.runs += myBatInn.runs;
+        st.bat.balls += myBatInn.balls;
+        const isNotOut = myBatInn.wickets < matchData.config.wickets;
+        if (isNotOut) st.bat.notOuts += 1;
+        if (myBatInn.runs === 0 && !isNotOut) st.bat.ducks += 1;
+        if (myBatInn.runs > st.bat.hs || (myBatInn.runs === st.bat.hs && isNotOut)) {
+          st.bat.hs = myBatInn.runs;
+          st.bat.hsNotOut = isNotOut;
+        }
+        myBatInn.history.forEach(h => {
+          if (h === '4') st.bat.fours += 1;
+          if (h === '6') st.bat.sixes += 1;
+          if (h === '2') st.outcomes['2'] = (st.outcomes['2'] || 0) + 1;
+          if (h === '4') st.outcomes['4'] = (st.outcomes['4'] || 0) + 1;
+          if (h === '6') st.outcomes['6'] = (st.outcomes['6'] || 0) + 1;
+          if (h === '1') st.outcomes['8'] = (st.outcomes['8'] || 0) + 1;
+          if (h === 'W') st.outcomes['0'] = (st.outcomes['0'] || 0) + 1;
+        });
+      }
+
+      // Bowling stats update
+      if (myBowlInn.balls > 0) {
+        st.bowl.innings += 1;
+        st.bowl.wickets += myBowlInn.wickets;
+        st.bowl.balls += myBowlInn.balls;
+        st.bowl.runs += myBowlInn.runs;
+        if (myBowlInn.wickets > st.bowl.bestWkts || (myBowlInn.wickets === st.bowl.bestWkts && myBowlInn.runs < st.bowl.bestRuns)) {
+          st.bowl.bestWkts = myBowlInn.wickets;
+          st.bowl.bestRuns = myBowlInn.runs;
+        }
+      }
+
+      // Match history entry
+      const oversTxt = matchData.config.overs === 0 ? 'Unlim' : `${matchData.config.overs}Ov`;
+      st.history.unshift({
+        date: new Date().toLocaleDateString(),
+        opponent: oppName,
+        format: `${matchData.config.wickets}W / ${oversTxt}`,
+        myScore: `${myBatInn.runs}/${myBatInn.wickets}`,
+        oppScore: `${myBowlInn.runs}/${myBowlInn.wickets}`,
+        result: resultLabel
+      });
+
+      persistCurrentUserStats();
+      // Sync updated profile to opponent
+      sendPeerMessage({
+        type: 'PROFILE_SYNC',
+        profile: {
+          username: currentUser.username,
+          avatar: currentUser.avatar,
+          club: currentUser.club,
+          stats: currentUser.stats
+        }
+      });
+    }
+
+    // ==========================================
+    // 2. PEERJS & GAME LOGIC
+    // ==========================================
     let peer = null;
     let conn = null;
     let isHost = false;
@@ -472,8 +1141,16 @@
     let soundEnabled = true;
     let audioCtx = null;
 
-    // Auto-fill Room Code from URL (?room=BC-XXXX)
+    // Auto-login from session & auto-fill Room Code from URL (?room=BC-XXXX)
     window.addEventListener('DOMContentLoaded', () => {
+      const savedSession = localStorage.getItem(STORAGE_SESSION_KEY);
+      if (savedSession) {
+        const users = getStoredUsers();
+        if (users[savedSession]) {
+          loginSuccess(users[savedSession]);
+        }
+      }
+
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room');
       if (roomParam) {
@@ -725,8 +1402,17 @@
         setConnectionStatus('connected', `Connected to ${currentRoomCode}`, myRole.toUpperCase());
         showToast('Connected to opponent!', 'success');
 
+        const myProfile = {
+          username: currentUser ? currentUser.username : guestName,
+          avatar: currentUser ? currentUser.avatar : '🏏',
+          club: currentUser ? currentUser.club : 'Independent',
+          stats: currentUser ? currentUser.stats : createEmptyStats()
+        };
+
         if (!isHost) {
-          sendPeerMessage({ type: 'JOIN_HELLO', name: guestName });
+          sendPeerMessage({ type: 'JOIN_HELLO', name: guestName, profile: myProfile });
+        } else {
+          sendPeerMessage({ type: 'PROFILE_SYNC', profile: myProfile });
         }
       });
 
@@ -752,8 +1438,16 @@
       if (data.type === 'JOIN_HELLO' && isHost) {
         matchData.guest = { name: data.name || 'Player 2' };
         matchData.status = 'toss';
+        if (data.profile) {
+          connectedOpponentProfile = data.profile;
+          saveOpponentProfile(data.profile);
+        }
         syncStateToGuest();
         renderMatchState();
+      }
+      else if (data.type === 'PROFILE_SYNC' && data.profile) {
+        connectedOpponentProfile = data.profile;
+        saveOpponentProfile(data.profile);
       }
       else if (data.type === 'STATE_SYNC' && !isHost) {
         matchData = data.state;
@@ -1128,6 +1822,7 @@
         document.getElementById('summaryIcon').textContent = '🏆';
         document.getElementById('summaryTitle').textContent = 'Match Complete!';
         document.getElementById('summarySubtitle').textContent = matchData.resultText;
+        recordMatchStats();
         if (isHost) {
           playAgainBtn.classList.remove('hidden');
         }

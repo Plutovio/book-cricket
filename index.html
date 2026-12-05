@@ -6,6 +6,7 @@
   <title>Book Cricket Multiplayer</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
   <style>
     body {
@@ -135,8 +136,8 @@
 
     <!-- Connection / Auth Status Banner -->
     <div id="authBanner" class="mb-4 px-4 py-2.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-medium flex items-center justify-between">
-      <span id="authStatusText">Connecting to stadium servers...</span>
-      <span id="userIdBadge" class="font-mono text-[10px] opacity-75 truncate max-w-[140px]"></span>
+      <span id="authStatusText">🟢 Peer-to-Peer Ready (No Server Config Needed)</span>
+      <span id="userIdBadge" class="font-mono text-[10px] opacity-75 truncate max-w-[140px]">WebRTC</span>
     </div>
 
     <!-- SCREEN 1: HOME / LOBBY -->
@@ -349,7 +350,7 @@
 
       <!-- Interactive Book Area -->
       <div class="book-container py-2">
-        <div id="bookSpread" class="book-spread max-w-xl mx-auto h-56 sm:h-64 flex items-center justify-between px-6 sm:px-10 select-none">
+        <div id="bookSpread" onclick="handleBookTap()" class="book-spread max-w-xl mx-auto h-56 sm:h-64 flex items-center justify-between px-6 sm:px-10 select-none cursor-pointer">
           <div class="book-spine"></div>
 
           <!-- Left Page -->
@@ -449,59 +450,42 @@
 
   </main>
 
-  <!-- Firebase & Game Logic -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    // Global Environment Variables
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-
-    let app = null;
-    let auth = null;
-    let db = null;
-    let currentUser = null;
+  <!-- PeerJS WebRTC & Game Logic -->
+  <script>
+    let peer = null;
+    let conn = null;
+    let myRole = null; // 'host' or 'guest'
+    let myName = 'Player';
     let currentRoomCode = null;
-    let unsubscribeMatch = null;
     let matchData = null;
 
     let lastPlayIdSeen = 0;
     let lastReactionIdSeen = 0;
     let soundEnabled = true;
 
-    // Initialize Firebase & Authenticate First (Rule 3)
-    async function initFirebase() {
+    // Update Connection Status Banner
+    function setConnectionStatus(text, type = 'ready') {
+      const banner = document.getElementById('authBanner');
       const statusEl = document.getElementById('authStatusText');
       const badgeEl = document.getElementById('userIdBadge');
 
-      if (!firebaseConfig) {
-        statusEl.textContent = "Firebase config missing. Please run in a configured environment.";
-        return;
-      }
+      statusEl.textContent = text;
+      banner.className = 'mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between ';
 
-      try {
-        app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        currentUser = auth.currentUser;
-        statusEl.textContent = "✅ Connected & Ready to Play";
-        badgeEl.textContent = `ID: ${currentUser.uid}`;
-      } catch (err) {
-        console.error("Auth error:", err);
-        statusEl.textContent = "❌ Connection failed. Please refresh.";
+      if (type === 'connected') {
+        banner.className += 'bg-emerald-100 border-emerald-300 text-emerald-900';
+        badgeEl.textContent = currentRoomCode ? `Room: ${currentRoomCode}` : 'Connected';
+      } else if (type === 'connecting') {
+        banner.className += 'bg-amber-100 border-amber-300 text-amber-900';
+        badgeEl.textContent = 'Connecting...';
+      } else if (type === 'error') {
+        banner.className += 'bg-red-100 border-red-300 text-red-900';
+        badgeEl.textContent = 'Disconnected';
+      } else {
+        banner.className += 'bg-stone-100 border-stone-300 text-stone-800';
+        badgeEl.textContent = 'WebRTC Ready';
       }
     }
-
-    initFirebase();
 
     // Sound Effects via Tone.js (No external URLs)
     function playSound(type) {
@@ -526,11 +510,11 @@
       }
     }
 
-    window.toggleSound = function () {
+    function toggleSound() {
       soundEnabled = !soundEnabled;
       document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
       document.getElementById('soundLabel').textContent = soundEnabled ? 'Sound On' : 'Sound Off';
-    };
+    }
 
     // Toast Notification Helper (Replaces alert)
     function showToast(message, style = 'default') {
@@ -557,11 +541,6 @@
       return code;
     }
 
-    // Helper: Get Match Doc Reference (Rule 1: Strict Path)
-    function getMatchDocRef(code) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'matches', code);
-    }
-
     // Screen Switcher
     function showScreen(screenId) {
       ['homeScreen', 'lobbyScreen', 'tossScreen', 'gameScreen', 'summaryScreen'].forEach(id => {
@@ -577,107 +556,163 @@
       }
     }
 
-    // Create Match
-    window.createMatch = async function () {
-      if (!currentUser) return showToast("Connecting to server, please wait...", "error");
-      const name = document.getElementById('playerNameInput').value.trim() || "Player 1";
+    // Broadcast State (Host -> Guest)
+    function syncStateToGuest() {
+      if (myRole === 'host' && conn && conn.open) {
+        conn.send({ type: 'state', state: matchData });
+      }
+    }
+
+    // Create Match (Host Flow)
+    function createMatch() {
+      if (typeof Peer === 'undefined') {
+        return showToast("PeerJS failed to load. Check your internet connection.", "error");
+      }
+
+      myName = document.getElementById('playerNameInput').value.trim() || "Player 1";
       const wickets = parseInt(document.getElementById('wicketsSelect').value, 10);
       const overs = parseInt(document.getElementById('oversSelect').value, 10);
       const code = generateRoomCode();
 
-      const newMatch = {
-        roomCode: code,
-        status: "lobby",
-        config: { wickets, overs },
-        host: { uid: currentUser.uid, name },
-        guest: null,
-        toss: { caller: "host", call: null, result: null, winnerUid: null, decision: null },
-        innings: 1,
-        battingUid: null,
-        bowlingUid: null,
-        scores: {
-          1: { runs: 0, wickets: 0, balls: 0, history: [] },
-          2: { runs: 0, wickets: 0, balls: 0, history: [] }
-        },
-        lastPlay: null,
-        reaction: null,
-        winnerUid: null,
-        resultText: "",
-        updatedAt: Date.now()
-      };
+      myRole = 'host';
+      currentRoomCode = code;
+      lastPlayIdSeen = 0;
+      lastReactionIdSeen = 0;
 
-      try {
-        await setDoc(getMatchDocRef(code), newMatch);
-        subscribeToMatch(code);
-        showToast(`Room ${code} created!`, "success");
-      } catch (err) {
-        console.error(err);
-        showToast("Failed to create match.", "error");
+      if (peer) peer.destroy();
+      setConnectionStatus(`Creating room ${code}...`, 'connecting');
+
+      peer = new Peer('bc-room-' + code);
+
+      peer.on('open', () => {
+        matchData = {
+          roomCode: code,
+          status: "lobby",
+          config: { wickets, overs },
+          host: { role: 'host', name: myName },
+          guest: null,
+          toss: { caller: "host", call: null, result: null, winnerRole: null, decision: null },
+          innings: 1,
+          battingRole: null,
+          bowlingRole: null,
+          scores: {
+            1: { runs: 0, wickets: 0, balls: 0, history: [] },
+            2: { runs: 0, wickets: 0, balls: 0, history: [] }
+          },
+          lastPlay: null,
+          winnerRole: null,
+          resultText: ""
+        };
+
+        setConnectionStatus(`Waiting for friend to join room ${code}...`, 'connecting');
+        renderMatchState();
+        showToast(`Room ${code} created! Share the code.`, "success");
+      });
+
+      peer.on('connection', (incomingConn) => {
+        conn = incomingConn;
+        setupConnectionHandlers();
+      });
+
+      peer.on('error', (err) => {
+        console.error('Peer error:', err);
+        setConnectionStatus(`Connection error: ${err.type}. Try again.`, 'error');
+        showToast("Could not create room. Please try again.", "error");
+      });
+    }
+
+    // Join Match (Guest Flow)
+    function joinMatch() {
+      if (typeof Peer === 'undefined') {
+        return showToast("PeerJS failed to load. Check your internet connection.", "error");
       }
-    };
 
-    // Join Match
-    window.joinMatch = async function () {
-      if (!currentUser) return showToast("Connecting to server, please wait...", "error");
-      const name = document.getElementById('playerNameInput').value.trim() || "Player 2";
+      myName = document.getElementById('playerNameInput').value.trim() || "Player 2";
       const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
 
       if (code.length !== 6) {
         return showToast("Please enter a valid 6-character Room Code.", "error");
       }
 
-      try {
-        const docRef = getMatchDocRef(code);
-        const snap = await getDoc(docRef);
-        if (!snap.exists()) {
-          return showToast("Room not found. Check the code!", "error");
-        }
-        const data = snap.data();
-        if (data.guest && data.guest.uid !== currentUser.uid && data.host.uid !== currentUser.uid) {
-          return showToast("Room is already full!", "error");
-        }
-
-        if (data.host.uid !== currentUser.uid && !data.guest) {
-          await updateDoc(docRef, {
-            guest: { uid: currentUser.uid, name },
-            status: "toss",
-            updatedAt: Date.now()
-          });
-        }
-        subscribeToMatch(code);
-      } catch (err) {
-        console.error(err);
-        showToast("Failed to join match.", "error");
-      }
-    };
-
-    // Subscribe to Real-Time Match Updates
-    function subscribeToMatch(code) {
-      if (unsubscribeMatch) unsubscribeMatch();
+      myRole = 'guest';
       currentRoomCode = code;
       lastPlayIdSeen = 0;
       lastReactionIdSeen = 0;
 
-      unsubscribeMatch = onSnapshot(
-        getMatchDocRef(code),
-        (snap) => {
-          if (!snap.exists()) {
-            showToast("Match ended or removed.", "error");
-            leaveMatch();
-            return;
-          }
-          matchData = snap.data();
-          renderMatchState();
-        },
-        (err) => {
-          console.error("Snapshot error:", err);
-          showToast("Lost connection to match.", "error");
+      if (peer) peer.destroy();
+      setConnectionStatus(`Connecting to room ${code}...`, 'connecting');
+
+      peer = new Peer();
+
+      peer.on('open', () => {
+        conn = peer.connect('bc-room-' + code, { reliable: true });
+        setupConnectionHandlers();
+      });
+
+      peer.on('error', (err) => {
+        console.error('Peer error:', err);
+        setConnectionStatus(`Could not find room ${code}. Check code & retry.`, 'error');
+        showToast("Room not found or host disconnected.", "error");
+      });
+    }
+
+    // Setup WebRTC Data Connection Handlers
+    function setupConnectionHandlers() {
+      conn.on('open', () => {
+        setConnectionStatus(`Connected to Room ${currentRoomCode}`, 'connected');
+        if (myRole === 'guest') {
+          conn.send({ type: 'join', name: myName });
         }
-      );
+      });
+
+      conn.on('data', (data) => {
+        if (!data || !data.type) return;
+
+        if (data.type === 'join' && myRole === 'host') {
+          matchData.guest = { role: 'guest', name: data.name };
+          matchData.status = 'toss';
+          syncStateToGuest();
+          renderMatchState();
+          showToast(`${data.name} joined the match!`, "success");
+        }
+        else if (data.type === 'state' && myRole === 'guest') {
+          matchData = data.state;
+          renderMatchState();
+        }
+        else if (data.type === 'action' && myRole === 'host') {
+          handleGuestAction(data.action, data.payload);
+        }
+        else if (data.type === 'reaction') {
+          if (data.id !== lastReactionIdSeen) {
+            lastReactionIdSeen = data.id;
+            playSound('reaction');
+            showToast(`${data.senderName}: ${data.text}`, "reaction");
+          }
+        }
+      });
+
+      conn.on('close', () => {
+        setConnectionStatus("Opponent disconnected.", 'error');
+        showToast("Opponent left the match.", "error");
+      });
+
+      conn.on('error', (err) => {
+        console.error('Conn error:', err);
+        setConnectionStatus("Connection lost.", 'error');
+      });
+    }
+
+    // Host processes actions sent by Guest
+    function handleGuestAction(action, payload) {
+      if (action === 'toss_decision') {
+        applyTossDecision(payload.decision);
+      } else if (action === 'flip_page') {
+        executeFlipPage();
+      }
     }
 
     // Copy Room Code using execCommand
-    window.copyRoomCode = function () {
+    function copyRoomCode() {
       if (!currentRoomCode) return;
       const temp = document.createElement('input');
       temp.value = currentRoomCode;
@@ -686,27 +721,24 @@
       document.execCommand('copy');
       document.body.removeChild(temp);
       showToast(`Copied ${currentRoomCode} to clipboard!`, "success");
-    };
+    }
 
     // Leave Match
-    window.leaveMatch = function () {
-      if (unsubscribeMatch) unsubscribeMatch();
-      unsubscribeMatch = null;
+    function leaveMatch() {
+      if (conn) conn.close();
+      if (peer) peer.destroy();
+      conn = null;
+      peer = null;
+      myRole = null;
       currentRoomCode = null;
       matchData = null;
+      setConnectionStatus("🟢 Peer-to-Peer Ready (No Server Config Needed)", 'ready');
       showScreen('homeScreen');
-    };
+    }
 
     // Render UI Based on Match State
     function renderMatchState() {
       if (!matchData) return;
-
-      // Handle live reactions
-      if (matchData.reaction && matchData.reaction.id !== lastReactionIdSeen) {
-        lastReactionIdSeen = matchData.reaction.id;
-        playSound('reaction');
-        showToast(`${matchData.reaction.senderName}: ${matchData.reaction.text}`, "reaction");
-      }
 
       if (matchData.status === 'lobby') {
         showScreen('lobbyScreen');
@@ -731,7 +763,7 @@
 
     // Toss Logic
     function renderTossScreen() {
-      const isHost = currentUser.uid === matchData.host.uid;
+      const isHost = myRole === 'host';
       const callControls = document.getElementById('tossCallControls');
       const decisionControls = document.getElementById('tossDecisionControls');
       const subtitle = document.getElementById('tossSubtitle');
@@ -747,9 +779,9 @@
           subtitle.textContent = `${matchData.host.name} is calling the coin...`;
         }
       } else if (!matchData.toss.decision) {
-        const winnerName = matchData.toss.winnerUid === matchData.host.uid ? matchData.host.name : matchData.guest.name;
+        const winnerName = matchData.toss.winnerRole === 'host' ? matchData.host.name : matchData.guest.name;
         subtitle.textContent = `Coin landed on ${matchData.toss.result.toUpperCase()}!`;
-        if (currentUser.uid === matchData.toss.winnerUid) {
+        if (myRole === matchData.toss.winnerRole) {
           document.getElementById('tossWinnerMsg').textContent = "You won the toss! Choose to Bat or Bowl:";
           decisionControls.classList.remove('hidden');
         } else {
@@ -758,49 +790,53 @@
       }
     }
 
-    window.callToss = async function (call) {
-      if (!currentUser || !matchData) return;
+    function callToss(call) {
+      if (myRole !== 'host' || !matchData) return;
       const coinEl = document.getElementById('coinVisual');
       coinEl.classList.add('animate-coin');
 
       const result = Math.random() < 0.5 ? 'heads' : 'tails';
-      const winnerUid = (call === result) ? matchData.host.uid : matchData.guest.uid;
+      const winnerRole = (call === result) ? 'host' : 'guest';
 
-      setTimeout(async () => {
+      setTimeout(() => {
         coinEl.classList.remove('animate-coin');
-        await updateDoc(getMatchDocRef(currentRoomCode), {
-          'toss.call': call,
-          'toss.result': result,
-          'toss.winnerUid': winnerUid,
-          updatedAt: Date.now()
-        });
+        matchData.toss.call = call;
+        matchData.toss.result = result;
+        matchData.toss.winnerRole = winnerRole;
+        syncStateToGuest();
+        renderMatchState();
       }, 900);
-    };
+    }
 
-    window.chooseInnings = async function (decision) {
-      if (!currentUser || !matchData) return;
-      const winnerUid = matchData.toss.winnerUid;
-      const loserUid = winnerUid === matchData.host.uid ? matchData.guest.uid : matchData.host.uid;
+    function chooseInnings(decision) {
+      if (!matchData || myRole !== matchData.toss.winnerRole) return;
+      if (myRole === 'host') {
+        applyTossDecision(decision);
+      } else if (conn && conn.open) {
+        conn.send({ type: 'action', action: 'toss_decision', payload: { decision } });
+      }
+    }
 
-      const battingUid = decision === 'bat' ? winnerUid : loserUid;
-      const bowlingUid = decision === 'bat' ? loserUid : winnerUid;
+    function applyTossDecision(decision) {
+      const winnerRole = matchData.toss.winnerRole;
+      const loserRole = winnerRole === 'host' ? 'guest' : 'host';
 
-      await updateDoc(getMatchDocRef(currentRoomCode), {
-        'toss.decision': decision,
-        status: 'playing',
-        innings: 1,
-        battingUid,
-        bowlingUid,
-        updatedAt: Date.now()
-      });
-    };
+      matchData.toss.decision = decision;
+      matchData.status = 'playing';
+      matchData.innings = 1;
+      matchData.battingRole = decision === 'bat' ? winnerRole : loserRole;
+      matchData.bowlingRole = decision === 'bat' ? loserRole : winnerRole;
+
+      syncStateToGuest();
+      renderMatchState();
+    }
 
     // Gameplay Rendering
     function renderGameScreen() {
       const inn = matchData.innings;
       const score = matchData.scores[inn];
-      const isBatting = currentUser.uid === matchData.battingUid;
-      const battingName = matchData.battingUid === matchData.host.uid ? matchData.host.name : matchData.guest.name;
+      const isBatting = myRole === matchData.battingRole;
+      const battingName = matchData.battingRole === 'host' ? matchData.host.name : matchData.guest.name;
 
       document.getElementById('inningsBadge').textContent = inn === 1 ? '1st Innings' : '2nd Innings';
       document.getElementById('battingTeamName').textContent = `${battingName} Batting`;
@@ -834,7 +870,7 @@
       const turnText = document.getElementById('turnStatusText');
       if (isBatting) {
         flipBtn.disabled = false;
-        turnText.textContent = "Your turn to bat! Tap to flip the book.";
+        turnText.textContent = "Your turn to bat! Tap the book or button to flip.";
       } else {
         flipBtn.disabled = true;
         turnText.textContent = `Waiting for ${battingName} to flip the page...`;
@@ -897,13 +933,25 @@
       }, 300);
     }
 
-    // Flip Page Action
-    window.flipPage = async function () {
-      if (!currentUser || !matchData || currentUser.uid !== matchData.battingUid) return;
+    function handleBookTap() {
+      if (matchData && matchData.status === 'playing' && myRole === matchData.battingRole) {
+        flipPage();
+      }
+    }
 
-      // Disable briefly to prevent double clicks
+    // Flip Page Action
+    function flipPage() {
+      if (!matchData || myRole !== matchData.battingRole) return;
       document.getElementById('flipPageBtn').disabled = true;
 
+      if (myRole === 'host') {
+        executeFlipPage();
+      } else if (conn && conn.open) {
+        conn.send({ type: 'action', action: 'flip_page' });
+      }
+    }
+
+    function executeFlipPage() {
       // Random even page between 2 and 300
       const pageRight = (Math.floor(Math.random() * 150) + 1) * 2;
       const pageLeft = pageRight - 1;
@@ -932,7 +980,7 @@
       const oversDone = newBalls >= maxBalls;
 
       let nextStatus = 'playing';
-      let winnerUid = null;
+      let winnerRole = null;
       let resultText = '';
 
       if (inn === 1) {
@@ -943,58 +991,55 @@
         const target = matchData.scores[1].runs + 1;
         if (newRuns >= target) {
           nextStatus = 'finished';
-          winnerUid = matchData.battingUid;
-          const bName = matchData.battingUid === matchData.host.uid ? matchData.host.name : matchData.guest.name;
+          winnerRole = matchData.battingRole;
+          const bName = matchData.battingRole === 'host' ? matchData.host.name : matchData.guest.name;
           resultText = `${bName} won by ${matchData.config.wickets - newWickets} wicket(s)!`;
         } else if (allOut || oversDone) {
           nextStatus = 'finished';
           if (newRuns === matchData.scores[1].runs) {
-            winnerUid = 'draw';
+            winnerRole = 'draw';
             resultText = "It's a Tie!";
           } else {
-            winnerUid = matchData.bowlingUid;
-            const bowlName = matchData.bowlingUid === matchData.host.uid ? matchData.host.name : matchData.guest.name;
+            winnerRole = matchData.bowlingRole;
+            const bowlName = matchData.bowlingRole === 'host' ? matchData.host.name : matchData.guest.name;
             resultText = `${bowlName} won by ${matchData.scores[1].runs - newRuns} run(s)!`;
           }
         }
       }
 
-      const updates = {
-        [`scores.${inn}`]: {
-          runs: newRuns,
-          wickets: newWickets,
-          balls: newBalls,
-          history: newHistory
-        },
-        lastPlay: {
-          id: (matchData.lastPlay?.id || 0) + 1,
-          pageLeft,
-          pageRight,
-          outcome,
-          label,
-          batsmanUid: currentUser.uid
-        },
-        status: nextStatus,
-        winnerUid,
-        resultText,
-        updatedAt: Date.now()
+      matchData.scores[inn] = {
+        runs: newRuns,
+        wickets: newWickets,
+        balls: newBalls,
+        history: newHistory
       };
+      matchData.lastPlay = {
+        id: (matchData.lastPlay?.id || 0) + 1,
+        pageLeft,
+        pageRight,
+        outcome,
+        label
+      };
+      matchData.status = nextStatus;
+      matchData.winnerRole = winnerRole;
+      matchData.resultText = resultText;
 
-      await updateDoc(getMatchDocRef(currentRoomCode), updates);
-    };
+      syncStateToGuest();
+      renderMatchState();
+    }
 
     // Quick-Tap Reactions
-    window.sendReaction = async function (text) {
-      if (!currentUser || !matchData) return;
-      const senderName = currentUser.uid === matchData.host.uid ? matchData.host.name : matchData.guest.name;
-      await updateDoc(getMatchDocRef(currentRoomCode), {
-        reaction: {
-          id: (matchData.reaction?.id || 0) + 1,
-          senderName,
-          text
-        }
-      });
-    };
+    function sendReaction(text) {
+      if (!matchData) return;
+      const id = Date.now() + Math.random();
+      lastReactionIdSeen = id;
+      playSound('reaction');
+      showToast(`${myName}: ${text}`, "reaction");
+
+      if (conn && conn.open) {
+        conn.send({ type: 'reaction', id, senderName: myName, text });
+      }
+    }
 
     // Summary & Innings Break
     function renderSummaryScreen() {
@@ -1015,48 +1060,49 @@
         document.getElementById('summaryIcon').textContent = '⏸️';
         document.getElementById('summaryTitle').textContent = 'Innings Break';
         document.getElementById('summarySubtitle').textContent = `Target for 2nd Innings: ${s1.runs + 1} runs`;
-        if (currentUser.uid === matchData.host.uid) {
+        if (myRole === 'host') {
           continueBtn.classList.remove('hidden');
         }
       } else {
         document.getElementById('summaryIcon').textContent = '🏆';
         document.getElementById('summaryTitle').textContent = 'Match Complete!';
         document.getElementById('summarySubtitle').textContent = matchData.resultText;
-        if (currentUser.uid === matchData.host.uid) {
+        if (myRole === 'host') {
           playAgainBtn.classList.remove('hidden');
         }
       }
     }
 
-    window.startSecondInnings = async function () {
-      if (!currentUser || !matchData) return;
-      await updateDoc(getMatchDocRef(currentRoomCode), {
-        status: 'playing',
-        innings: 2,
-        battingUid: matchData.bowlingUid,
-        bowlingUid: matchData.battingUid,
-        updatedAt: Date.now()
-      });
-    };
+    function startSecondInnings() {
+      if (myRole !== 'host' || !matchData) return;
+      const prevBat = matchData.battingRole;
+      matchData.status = 'playing';
+      matchData.innings = 2;
+      matchData.battingRole = matchData.bowlingRole;
+      matchData.bowlingRole = prevBat;
 
-    window.playAgain = async function () {
-      if (!currentUser || !matchData) return;
-      await updateDoc(getMatchDocRef(currentRoomCode), {
-        status: 'toss',
-        toss: { caller: "host", call: null, result: null, winnerUid: null, decision: null },
-        innings: 1,
-        battingUid: null,
-        bowlingUid: null,
-        scores: {
-          1: { runs: 0, wickets: 0, balls: 0, history: [] },
-          2: { runs: 0, wickets: 0, balls: 0, history: [] }
-        },
-        lastPlay: null,
-        winnerUid: null,
-        resultText: "",
-        updatedAt: Date.now()
-      });
-    };
+      syncStateToGuest();
+      renderMatchState();
+    }
+
+    function playAgain() {
+      if (myRole !== 'host' || !matchData) return;
+      matchData.status = 'toss';
+      matchData.toss = { caller: "host", call: null, result: null, winnerRole: null, decision: null };
+      matchData.innings = 1;
+      matchData.battingRole = null;
+      matchData.bowlingRole = null;
+      matchData.scores = {
+        1: { runs: 0, wickets: 0, balls: 0, history: [] },
+        2: { runs: 0, wickets: 0, balls: 0, history: [] }
+      };
+      matchData.lastPlay = null;
+      matchData.winnerRole = null;
+      matchData.resultText = "";
+
+      syncStateToGuest();
+      renderMatchState();
+    }
   </script>
 </body>
 </html>

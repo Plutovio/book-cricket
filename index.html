@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Book Cricket Multiplayer</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
   <style>
@@ -89,7 +88,7 @@
       100% { transform: rotateY(1080deg); }
     }
     .animate-coin {
-      animation: coinSpin 1s ease-out forwards;
+      animation: coinSpin 0.9s ease-out forwards;
     }
 
     @keyframes toastSlide {
@@ -112,7 +111,7 @@
         <span class="text-2xl" aria-hidden="true">🏏</span>
         <div>
           <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-none">Book Cricket</h1>
-          <p class="text-[11px] text-emerald-200 font-medium tracking-wide uppercase">Online Multiplayer</p>
+          <p class="text-[11px] text-emerald-200 font-medium tracking-wide uppercase">PeerJS P2P Multiplayer</p>
         </div>
       </div>
 
@@ -134,10 +133,13 @@
   <!-- Main Content Area -->
   <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
 
-    <!-- Connection / Auth Status Banner -->
-    <div id="authBanner" class="mb-4 px-4 py-2.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-medium flex items-center justify-between">
-      <span id="authStatusText">🟢 Peer-to-Peer Ready (No Server Config Needed)</span>
-      <span id="userIdBadge" class="font-mono text-[10px] opacity-75 truncate max-w-[140px]">WebRTC</span>
+    <!-- Connection Status Indicator -->
+    <div id="connBanner" class="mb-4 px-4 py-2.5 rounded-xl bg-stone-200 border border-stone-300 text-stone-800 text-xs font-semibold flex items-center justify-between transition-colors">
+      <div class="flex items-center gap-2">
+        <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-stone-500"></span>
+        <span id="connStatusText">Ready — Create or Join a Room</span>
+      </div>
+      <span id="connRoleBadge" class="font-mono text-[11px] opacity-75"></span>
     </div>
 
     <!-- SCREEN 1: HOME / LOBBY -->
@@ -145,7 +147,7 @@
       <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-5 sm:p-7">
         <div class="text-center mb-6">
           <h2 class="text-2xl sm:text-3xl font-extrabold text-emerald-950 font-serif-book">Play Book Cricket Anywhere</h2>
-          <p class="text-sm text-stone-600 mt-1">Challenge your friend in another city. Create a room and share the 6-letter code!</p>
+          <p class="text-sm text-stone-600 mt-1">Challenge your friend in another city. Create a room and share the code or invite link!</p>
         </div>
 
         <!-- Display Name Input -->
@@ -160,7 +162,7 @@
           <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5 flex flex-col justify-between">
             <div>
               <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2 mb-3">
-                <span>🏟️</span> Create New Match
+                <span>🏟️</span> Create New Room
               </h3>
               <div class="grid grid-cols-2 gap-3 mb-4">
                 <div>
@@ -183,8 +185,8 @@
                 </div>
               </div>
             </div>
-            <button id="createMatchBtn" onclick="createMatch()" class="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
-              Create Match
+            <button id="createMatchBtn" onclick="createRoom()" class="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
+              Create Room
             </button>
           </div>
 
@@ -192,14 +194,14 @@
           <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 flex flex-col justify-between">
             <div>
               <h3 class="text-base font-bold text-amber-950 flex items-center gap-2 mb-3">
-                <span>🎟️</span> Join Friend's Match
+                <span>🎟️</span> Join Friend's Room
               </h3>
-              <p class="text-xs text-amber-900/80 mb-3">Enter the 6-character Room Code shared by your friend.</p>
-              <input id="joinCodeInput" type="text" maxlength="6" placeholder="e.g., A7K9P2"
+              <p class="text-xs text-amber-900/80 mb-3">Enter the Room Code (e.g. BC-4829) shared by your friend.</p>
+              <input id="joinCodeInput" type="text" maxlength="10" placeholder="e.g., BC-4829"
                 class="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-white text-center font-mono text-lg font-bold tracking-widest uppercase focus:ring-2 focus:ring-amber-500 outline-none mb-4" />
             </div>
-            <button id="joinMatchBtn" onclick="joinMatch()" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
-              Join Match
+            <button id="joinMatchBtn" onclick="joinRoom()" class="w-full py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
+              Join Room
             </button>
           </div>
         </div>
@@ -240,15 +242,21 @@
           <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
           Waiting for Opponent
         </div>
-        <h2 class="text-xl font-bold text-stone-800 mb-1">Share Room Code</h2>
-        <p class="text-xs text-stone-500 mb-4">Send this code to your friend to start the match</p>
+        <h2 class="text-xl font-bold text-stone-800 mb-1">Share Room Code or Link</h2>
+        <p class="text-xs text-stone-500 mb-4">Send this to your friend in another city to start the match</p>
 
-        <div class="flex items-center justify-center gap-2 mb-6">
-          <div id="lobbyRoomCode" class="px-6 py-3 rounded-xl bg-stone-100 border-2 border-dashed border-stone-300 font-mono text-3xl font-extrabold tracking-widest text-emerald-900">
-            ------
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-2 mb-4">
+          <div id="lobbyRoomCode" class="px-6 py-3 rounded-xl bg-stone-100 border-2 border-dashed border-stone-300 font-mono text-2xl sm:text-3xl font-extrabold tracking-widest text-emerald-900">
+            BC-0000
           </div>
-          <button onclick="copyRoomCode()" class="p-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm transition" title="Copy Room Code">
-            📋 Copy
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 justify-center mb-6">
+          <button onclick="copyRoomCode()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm transition">
+            📋 Copy Code
+          </button>
+          <button onclick="copyInviteLink()" class="flex-1 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition">
+            🔗 Copy Invite Link
           </button>
         </div>
 
@@ -277,7 +285,7 @@
           </div>
         </div>
 
-        <!-- Host Call Buttons -->
+        <!-- Toss Call Buttons -->
         <div id="tossCallControls" class="hidden space-y-3">
           <p class="text-xs font-bold uppercase tracking-wider text-stone-500">Call Heads or Tails</p>
           <div class="flex gap-3 justify-center">
@@ -350,7 +358,7 @@
 
       <!-- Interactive Book Area -->
       <div class="book-container py-2">
-        <div id="bookSpread" onclick="handleBookTap()" class="book-spread max-w-xl mx-auto h-56 sm:h-64 flex items-center justify-between px-6 sm:px-10 select-none cursor-pointer">
+        <div id="bookSpread" class="book-spread max-w-xl mx-auto h-56 sm:h-64 flex items-center justify-between px-6 sm:px-10 select-none">
           <div class="book-spine"></div>
 
           <!-- Left Page -->
@@ -450,63 +458,118 @@
 
   </main>
 
-  <!-- PeerJS WebRTC & Game Logic -->
+  <!-- PeerJS & Game Logic -->
   <script>
+    // PeerJS & Match State
     let peer = null;
     let conn = null;
+    let isHost = false;
     let myRole = null; // 'host' or 'guest'
-    let myName = 'Player';
     let currentRoomCode = null;
     let matchData = null;
 
     let lastPlayIdSeen = 0;
-    let lastReactionIdSeen = 0;
     let soundEnabled = true;
+    let audioCtx = null;
 
-    // Update Connection Status Banner
-    function setConnectionStatus(text, type = 'ready') {
-      const banner = document.getElementById('authBanner');
-      const statusEl = document.getElementById('authStatusText');
-      const badgeEl = document.getElementById('userIdBadge');
+    // Auto-fill Room Code from URL (?room=BC-XXXX)
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        document.getElementById('joinCodeInput').value = roomParam.trim().toUpperCase();
+      }
+    });
+
+    // Connection Status Indicator
+    function setConnectionStatus(state, text, roleText = '') {
+      const banner = document.getElementById('connBanner');
+      const dot = document.getElementById('connDot');
+      const statusEl = document.getElementById('connStatusText');
+      const roleEl = document.getElementById('connRoleBadge');
 
       statusEl.textContent = text;
-      banner.className = 'mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between ';
+      roleEl.textContent = roleText;
 
-      if (type === 'connected') {
+      banner.className = 'mb-4 px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-colors ';
+      dot.className = 'w-2.5 h-2.5 rounded-full ';
+
+      if (state === 'connected') {
         banner.className += 'bg-emerald-100 border-emerald-300 text-emerald-900';
-        badgeEl.textContent = currentRoomCode ? `Room: ${currentRoomCode}` : 'Connected';
-      } else if (type === 'connecting') {
+        dot.className += 'bg-emerald-600';
+      } else if (state === 'connecting') {
         banner.className += 'bg-amber-100 border-amber-300 text-amber-900';
-        badgeEl.textContent = 'Connecting...';
-      } else if (type === 'error') {
+        dot.className += 'bg-amber-500 animate-pulse';
+      } else if (state === 'disconnected') {
         banner.className += 'bg-red-100 border-red-300 text-red-900';
-        badgeEl.textContent = 'Disconnected';
+        dot.className += 'bg-red-600';
       } else {
-        banner.className += 'bg-stone-100 border-stone-300 text-stone-800';
-        badgeEl.textContent = 'WebRTC Ready';
+        banner.className += 'bg-stone-200 border-stone-300 text-stone-800';
+        dot.className += 'bg-stone-500';
       }
     }
 
-    // Sound Effects via Tone.js (No external URLs)
+    // Web Audio API Synthesized Sound Effects (No external URLs)
     function playSound(type) {
-      if (!soundEnabled || typeof Tone === 'undefined') return;
+      if (!soundEnabled) return;
       try {
-        if (Tone.context.state !== 'running') Tone.start();
-        const synth = new Tone.Synth().toDestination();
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
         if (type === 'flip') {
-          synth.triggerAttackRelease("C4", "32n");
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.09);
         } else if (type === 'four') {
-          synth.triggerAttackRelease("E5", "16n");
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.26);
         } else if (type === 'six') {
-          synth.triggerAttackRelease("G5", "8n");
-          setTimeout(() => synth.triggerAttackRelease("C6", "8n"), 100);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+          osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.36);
         } else if (type === 'out') {
-          synth.triggerAttackRelease("A2", "4n");
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(75, now + 0.35);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.36);
         } else if (type === 'reaction') {
-          synth.triggerAttackRelease("B4", "32n");
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, now);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.13);
         }
       } catch (e) {
-        // Ignore audio context errors before user gesture
+        // Ignore audio errors
       }
     }
 
@@ -531,14 +594,10 @@
       setTimeout(() => toast.remove(), 2700);
     }
 
-    // Generate 6-Character Room Code
+    // Generate short Room Code like BC-4829
     function generateRoomCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 6; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      return code;
+      const digits = Math.floor(1000 + Math.random() * 9000);
+      return `BC-${digits}`;
     }
 
     // Screen Switcher
@@ -556,42 +615,44 @@
       }
     }
 
-    // Broadcast State (Host -> Guest)
-    function syncStateToGuest() {
-      if (myRole === 'host' && conn && conn.open) {
-        conn.send({ type: 'state', state: matchData });
+    // Send Data Over PeerJS DataConnection
+    function sendPeerMessage(payload) {
+      if (conn && conn.open) {
+        conn.send(payload);
       }
     }
 
-    // Create Match (Host Flow)
-    function createMatch() {
-      if (typeof Peer === 'undefined') {
-        return showToast("PeerJS failed to load. Check your internet connection.", "error");
+    // Broadcast full state from Host to Guest
+    function syncStateToGuest() {
+      if (isHost && conn && conn.open) {
+        conn.send({ type: 'STATE_SYNC', state: matchData });
       }
+    }
 
-      myName = document.getElementById('playerNameInput').value.trim() || "Player 1";
+    // Create Room (Host)
+    function createRoom() {
+      const name = document.getElementById('playerNameInput').value.trim() || 'Player 1';
       const wickets = parseInt(document.getElementById('wicketsSelect').value, 10);
       const overs = parseInt(document.getElementById('oversSelect').value, 10);
-      const code = generateRoomCode();
 
+      isHost = true;
       myRole = 'host';
-      currentRoomCode = code;
-      lastPlayIdSeen = 0;
-      lastReactionIdSeen = 0;
+      currentRoomCode = generateRoomCode();
+      const peerId = `bookcricket-${currentRoomCode}`;
+
+      setConnectionStatus('connecting', `Creating room ${currentRoomCode}...`, 'HOST');
 
       if (peer) peer.destroy();
-      setConnectionStatus(`Creating room ${code}...`, 'connecting');
-
-      peer = new Peer('bc-room-' + code);
+      peer = new Peer(peerId);
 
       peer.on('open', () => {
         matchData = {
-          roomCode: code,
-          status: "lobby",
+          roomCode: currentRoomCode,
+          status: 'lobby',
           config: { wickets, overs },
-          host: { role: 'host', name: myName },
+          host: { name },
           guest: null,
-          toss: { caller: "host", call: null, result: null, winnerRole: null, decision: null },
+          toss: { caller: 'host', call: null, result: null, winnerRole: null, decision: null },
           innings: 1,
           battingRole: null,
           bowlingRole: null,
@@ -601,117 +662,116 @@
           },
           lastPlay: null,
           winnerRole: null,
-          resultText: ""
+          resultText: ''
         };
 
-        setConnectionStatus(`Waiting for friend to join room ${code}...`, 'connecting');
+        setConnectionStatus('connecting', `Waiting for friend to join ${currentRoomCode}...`, 'HOST');
         renderMatchState();
-        showToast(`Room ${code} created! Share the code.`, "success");
+        showToast(`Room ${currentRoomCode} created!`, 'success');
       });
 
       peer.on('connection', (incomingConn) => {
+        if (conn && conn.open) {
+          incomingConn.close();
+          return;
+        }
         conn = incomingConn;
         setupConnectionHandlers();
       });
 
       peer.on('error', (err) => {
-        console.error('Peer error:', err);
-        setConnectionStatus(`Connection error: ${err.type}. Try again.`, 'error');
-        showToast("Could not create room. Please try again.", "error");
+        console.error('PeerJS Host Error:', err);
+        setConnectionStatus('disconnected', 'Connection error. Please try again.', 'HOST');
+        showToast('Could not create room. Try again.', 'error');
       });
     }
 
-    // Join Match (Guest Flow)
-    function joinMatch() {
-      if (typeof Peer === 'undefined') {
-        return showToast("PeerJS failed to load. Check your internet connection.", "error");
+    // Join Room (Guest)
+    function joinRoom() {
+      const name = document.getElementById('playerNameInput').value.trim() || 'Player 2';
+      let code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+      if (!code) {
+        return showToast('Please enter a Room Code.', 'error');
+      }
+      if (!code.startsWith('BC-') && /^\d{4}$/.test(code)) {
+        code = `BC-${code}`;
       }
 
-      myName = document.getElementById('playerNameInput').value.trim() || "Player 2";
-      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-
-      if (code.length !== 6) {
-        return showToast("Please enter a valid 6-character Room Code.", "error");
-      }
-
+      isHost = false;
       myRole = 'guest';
       currentRoomCode = code;
-      lastPlayIdSeen = 0;
-      lastReactionIdSeen = 0;
+      const targetPeerId = `bookcricket-${code}`;
+
+      setConnectionStatus('connecting', `Connecting to ${code}...`, 'GUEST');
 
       if (peer) peer.destroy();
-      setConnectionStatus(`Connecting to room ${code}...`, 'connecting');
-
       peer = new Peer();
 
       peer.on('open', () => {
-        conn = peer.connect('bc-room-' + code, { reliable: true });
-        setupConnectionHandlers();
+        conn = peer.connect(targetPeerId, { reliable: true });
+        setupConnectionHandlers(name);
       });
 
       peer.on('error', (err) => {
-        console.error('Peer error:', err);
-        setConnectionStatus(`Could not find room ${code}. Check code & retry.`, 'error');
-        showToast("Room not found or host disconnected.", "error");
+        console.error('PeerJS Guest Error:', err);
+        setConnectionStatus('disconnected', 'Room not found or host offline.', 'GUEST');
+        showToast('Could not connect to room. Check the code!', 'error');
       });
     }
 
-    // Setup WebRTC Data Connection Handlers
-    function setupConnectionHandlers() {
+    // Setup DataConnection Listeners
+    function setupConnectionHandlers(guestName = 'Player 2') {
       conn.on('open', () => {
-        setConnectionStatus(`Connected to Room ${currentRoomCode}`, 'connected');
-        if (myRole === 'guest') {
-          conn.send({ type: 'join', name: myName });
+        setConnectionStatus('connected', `Connected to ${currentRoomCode}`, myRole.toUpperCase());
+        showToast('Connected to opponent!', 'success');
+
+        if (!isHost) {
+          sendPeerMessage({ type: 'JOIN_HELLO', name: guestName });
         }
       });
 
       conn.on('data', (data) => {
-        if (!data || !data.type) return;
-
-        if (data.type === 'join' && myRole === 'host') {
-          matchData.guest = { role: 'guest', name: data.name };
-          matchData.status = 'toss';
-          syncStateToGuest();
-          renderMatchState();
-          showToast(`${data.name} joined the match!`, "success");
-        }
-        else if (data.type === 'state' && myRole === 'guest') {
-          matchData = data.state;
-          renderMatchState();
-        }
-        else if (data.type === 'action' && myRole === 'host') {
-          handleGuestAction(data.action, data.payload);
-        }
-        else if (data.type === 'reaction') {
-          if (data.id !== lastReactionIdSeen) {
-            lastReactionIdSeen = data.id;
-            playSound('reaction');
-            showToast(`${data.senderName}: ${data.text}`, "reaction");
-          }
-        }
+        handlePeerData(data);
       });
 
       conn.on('close', () => {
-        setConnectionStatus("Opponent disconnected.", 'error');
-        showToast("Opponent left the match.", "error");
+        setConnectionStatus('disconnected', 'Opponent disconnected.', myRole.toUpperCase());
+        showToast('Opponent disconnected from the match.', 'error');
       });
 
       conn.on('error', (err) => {
-        console.error('Conn error:', err);
-        setConnectionStatus("Connection lost.", 'error');
+        console.error('DataConnection error:', err);
+        setConnectionStatus('disconnected', 'Connection lost.', myRole.toUpperCase());
       });
     }
 
-    // Host processes actions sent by Guest
-    function handleGuestAction(action, payload) {
-      if (action === 'toss_decision') {
-        applyTossDecision(payload.decision);
-      } else if (action === 'flip_page') {
-        executeFlipPage();
+    // Handle Incoming PeerJS Messages
+    function handlePeerData(data) {
+      if (!data || !data.type) return;
+
+      if (data.type === 'JOIN_HELLO' && isHost) {
+        matchData.guest = { name: data.name || 'Player 2' };
+        matchData.status = 'toss';
+        syncStateToGuest();
+        renderMatchState();
+      }
+      else if (data.type === 'STATE_SYNC' && !isHost) {
+        matchData = data.state;
+        renderMatchState();
+      }
+      else if (data.type === 'TOSS_DECISION' && isHost) {
+        applyTossDecision(data.decision);
+      }
+      else if (data.type === 'FLIP_PAGE' && isHost) {
+        processFlipPage();
+      }
+      else if (data.type === 'REACTION') {
+        playSound('reaction');
+        showToast(`${data.senderName}: ${data.text}`, 'reaction');
       }
     }
 
-    // Copy Room Code using execCommand
+    // Copy Room Code
     function copyRoomCode() {
       if (!currentRoomCode) return;
       const temp = document.createElement('input');
@@ -720,7 +780,21 @@
       temp.select();
       document.execCommand('copy');
       document.body.removeChild(temp);
-      showToast(`Copied ${currentRoomCode} to clipboard!`, "success");
+      showToast(`Copied ${currentRoomCode}!`, 'success');
+    }
+
+    // Copy Invite Link (?room=CODE)
+    function copyInviteLink() {
+      if (!currentRoomCode) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', currentRoomCode);
+      const temp = document.createElement('input');
+      temp.value = url.toString();
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast('Invite link copied!', 'success');
     }
 
     // Leave Match
@@ -729,10 +803,12 @@
       if (peer) peer.destroy();
       conn = null;
       peer = null;
-      myRole = null;
-      currentRoomCode = null;
       matchData = null;
-      setConnectionStatus("🟢 Peer-to-Peer Ready (No Server Config Needed)", 'ready');
+      currentRoomCode = null;
+      isHost = false;
+      myRole = null;
+      lastPlayIdSeen = 0;
+      setConnectionStatus('idle', 'Ready — Create or Join a Room', '');
       showScreen('homeScreen');
     }
 
@@ -763,7 +839,6 @@
 
     // Toss Logic
     function renderTossScreen() {
-      const isHost = myRole === 'host';
       const callControls = document.getElementById('tossCallControls');
       const decisionControls = document.getElementById('tossDecisionControls');
       const subtitle = document.getElementById('tossSubtitle');
@@ -773,7 +848,7 @@
 
       if (!matchData.toss.result) {
         if (isHost) {
-          subtitle.textContent = "Your call! Choose Heads or Tails.";
+          subtitle.textContent = 'Your call! Choose Heads or Tails.';
           callControls.classList.remove('hidden');
         } else {
           subtitle.textContent = `${matchData.host.name} is calling the coin...`;
@@ -782,7 +857,7 @@
         const winnerName = matchData.toss.winnerRole === 'host' ? matchData.host.name : matchData.guest.name;
         subtitle.textContent = `Coin landed on ${matchData.toss.result.toUpperCase()}!`;
         if (myRole === matchData.toss.winnerRole) {
-          document.getElementById('tossWinnerMsg').textContent = "You won the toss! Choose to Bat or Bowl:";
+          document.getElementById('tossWinnerMsg').textContent = 'You won the toss! Choose to Bat or Bowl:';
           decisionControls.classList.remove('hidden');
         } else {
           subtitle.textContent += ` ${winnerName} won the toss and is choosing...`;
@@ -791,7 +866,7 @@
     }
 
     function callToss(call) {
-      if (myRole !== 'host' || !matchData) return;
+      if (!isHost || !matchData) return;
       const coinEl = document.getElementById('coinVisual');
       coinEl.classList.add('animate-coin');
 
@@ -809,11 +884,11 @@
     }
 
     function chooseInnings(decision) {
-      if (!matchData || myRole !== matchData.toss.winnerRole) return;
-      if (myRole === 'host') {
+      if (!matchData) return;
+      if (isHost) {
         applyTossDecision(decision);
-      } else if (conn && conn.open) {
-        conn.send({ type: 'action', action: 'toss_decision', payload: { decision } });
+      } else {
+        sendPeerMessage({ type: 'TOSS_DECISION', decision });
       }
     }
 
@@ -870,7 +945,7 @@
       const turnText = document.getElementById('turnStatusText');
       if (isBatting) {
         flipBtn.disabled = false;
-        turnText.textContent = "Your turn to bat! Tap the book or button to flip.";
+        turnText.textContent = 'Your turn to bat! Tap to flip the book.';
       } else {
         flipBtn.disabled = true;
         turnText.textContent = `Waiting for ${battingName} to flip the page...`;
@@ -913,10 +988,6 @@
 
         const badge = document.getElementById('outcomeBadge');
         badge.textContent = play.label;
-        badge.classList.remove('animate-pop');
-        void badge.offsetWidth; // trigger reflow
-        badge.classList.add('animate-pop');
-
         badge.className = 'mt-2 inline-block px-3 py-1 rounded-full text-xs font-extrabold tracking-wide animate-pop ';
         if (play.outcome === '6') {
           badge.className += 'bg-purple-600 text-white';
@@ -933,25 +1004,19 @@
       }, 300);
     }
 
-    function handleBookTap() {
-      if (matchData && matchData.status === 'playing' && myRole === matchData.battingRole) {
-        flipPage();
-      }
-    }
-
     // Flip Page Action
     function flipPage() {
       if (!matchData || myRole !== matchData.battingRole) return;
       document.getElementById('flipPageBtn').disabled = true;
 
-      if (myRole === 'host') {
-        executeFlipPage();
-      } else if (conn && conn.open) {
-        conn.send({ type: 'action', action: 'flip_page' });
+      if (isHost) {
+        processFlipPage();
+      } else {
+        sendPeerMessage({ type: 'FLIP_PAGE' });
       }
     }
 
-    function executeFlipPage() {
+    function processFlipPage() {
       // Random even page between 2 and 300
       const pageRight = (Math.floor(Math.random() * 150) + 1) * 2;
       const pageLeft = pageRight - 1;
@@ -1031,14 +1096,10 @@
     // Quick-Tap Reactions
     function sendReaction(text) {
       if (!matchData) return;
-      const id = Date.now() + Math.random();
-      lastReactionIdSeen = id;
+      const senderName = myRole === 'host' ? matchData.host.name : (matchData.guest?.name || 'Player 2');
       playSound('reaction');
-      showToast(`${myName}: ${text}`, "reaction");
-
-      if (conn && conn.open) {
-        conn.send({ type: 'reaction', id, senderName: myName, text });
-      }
+      showToast(`${senderName}: ${text}`, 'reaction');
+      sendPeerMessage({ type: 'REACTION', senderName, text });
     }
 
     // Summary & Innings Break
@@ -1060,35 +1121,34 @@
         document.getElementById('summaryIcon').textContent = '⏸️';
         document.getElementById('summaryTitle').textContent = 'Innings Break';
         document.getElementById('summarySubtitle').textContent = `Target for 2nd Innings: ${s1.runs + 1} runs`;
-        if (myRole === 'host') {
+        if (isHost) {
           continueBtn.classList.remove('hidden');
         }
       } else {
         document.getElementById('summaryIcon').textContent = '🏆';
         document.getElementById('summaryTitle').textContent = 'Match Complete!';
         document.getElementById('summarySubtitle').textContent = matchData.resultText;
-        if (myRole === 'host') {
+        if (isHost) {
           playAgainBtn.classList.remove('hidden');
         }
       }
     }
 
     function startSecondInnings() {
-      if (myRole !== 'host' || !matchData) return;
-      const prevBat = matchData.battingRole;
+      if (!isHost || !matchData) return;
       matchData.status = 'playing';
       matchData.innings = 2;
+      const prevBat = matchData.battingRole;
       matchData.battingRole = matchData.bowlingRole;
       matchData.bowlingRole = prevBat;
-
       syncStateToGuest();
       renderMatchState();
     }
 
     function playAgain() {
-      if (myRole !== 'host' || !matchData) return;
+      if (!isHost || !matchData) return;
       matchData.status = 'toss';
-      matchData.toss = { caller: "host", call: null, result: null, winnerRole: null, decision: null };
+      matchData.toss = { caller: 'host', call: null, result: null, winnerRole: null, decision: null };
       matchData.innings = 1;
       matchData.battingRole = null;
       matchData.bowlingRole = null;
@@ -1098,7 +1158,8 @@
       };
       matchData.lastPlay = null;
       matchData.winnerRole = null;
-      matchData.resultText = "";
+      matchData.resultText = '';
+      lastPlayIdSeen = 0;
 
       syncStateToGuest();
       renderMatchState();

@@ -1,4 +1,946 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Cricket — Multiplayer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f6f2ea;
+      color: #1c1917;
+    }
+    .font-serif-book {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    /* 3D Book Spread & Page Flip Animation */
+    .book-scene {
+      perspective: 1400px;
+    }
+    .book-spread {
+      background: linear-gradient(90deg, #ede4d3 0%, #fbf8f1 14%, #fdfbf7 48%, #d6cbb5 50%, #fdfbf7 52%, #fbf8f1 86%, #ede4d3 100%);
+      box-shadow: 0 20px 45px -12px rgba(41, 37, 36, 0.25), inset 0 0 0 1px rgba(120, 113, 108, 0.25);
+    }
+    .book-spine {
+      background: linear-gradient(90deg, rgba(0,0,0,0.09) 0%, rgba(0,0,0,0.02) 45%, rgba(0,0,0,0.12) 50%, rgba(0,0,0,0.02) 55%, rgba(0,0,0,0.09) 100%);
+    }
+    .page-lines {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 27px,
+        rgba(120, 113, 108, 0.12) 28px
+      );
+    }
+    @keyframes pageFlip {
+      0% { transform: rotateY(0deg); opacity: 1; }
+      45% { transform: rotateY(-95deg) scale(1.02); opacity: 0.7; }
+      55% { transform: rotateY(-105deg) scale(1.02); opacity: 0.7; }
+      100% { transform: rotateY(-180deg); opacity: 0; }
+    }
+    .flipping-leaf {
+      transform-origin: left center;
+      animation: pageFlip 0.45s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards;
+      backface-visibility: hidden;
+    }
+    @keyframes coinSpin {
+      0% { transform: rotateY(0deg) scale(1); }
+      50% { transform: rotateY(540deg) scale(1.15); }
+      100% { transform: rotateY(1080deg) scale(1); }
+    }
+    .coin-spinning {
+      animation: coinSpin 0.9s ease-out;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      70% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.28s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-stone-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Top Navigation Bar (Visible after login) -->
+  <header id="topNav" class="hidden sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-stone-200">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">📖</span>
+        <div>
+          <h1 class="font-bold text-stone-900 text-sm sm:text-base leading-tight">Book Cricket</h1>
+          <p class="text-[11px] text-stone-500 hidden sm:block">Global Multiplayer</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1.5 sm:gap-2">
+        <button id="navPlayBtn" onclick="switchMainView('play')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-600 text-white shadow-sm transition">
+          Play Match
+        </button>
+        <button id="navStatsBtn" onclick="switchMainView('stats')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-stone-600 hover:bg-stone-100 transition">
+          Player Stats
+        </button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <div id="navUserBadge" class="hidden sm:flex items-center gap-1.5 bg-stone-100 px-2.5 py-1 rounded-full border border-stone-200">
+          <span id="navUserAvatar" class="text-sm">🏏</span>
+          <span id="navUserName" class="text-xs font-semibold text-stone-800 max-w-[100px] truncate">Player</span>
+        </div>
+        <button onclick="logoutUser()" title="Log Out" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition">
+          Log Out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Wrapper -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-6 flex flex-col">
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: LOGIN / REGISTER SCREEN            -->
+    <!-- ========================================== -->
+    <section id="authScreen" class="flex-1 flex items-center justify-center py-6">
+      <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-stone-200/80 p-6 sm:p-8">
+        <div class="text-center mb-6">
+          <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-100 text-3xl mb-3 shadow-inner">📖</div>
+          <h2 class="text-2xl font-extrabold text-stone-900 tracking-tight">Book Cricket</h2>
+          <p class="text-sm text-stone-500 mt-1">Play classic page-flip cricket with friends anywhere in the world.</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl mb-6">
+          <button id="tabSignIn" onclick="setAuthTab('signin')" class="py-2 rounded-lg text-sm font-semibold bg-white text-stone-900 shadow-sm transition">
+            Sign In
+          </button>
+          <button id="tabRegister" onclick="setAuthTab('register')" class="py-2 rounded-lg text-sm font-semibold text-stone-500 hover:text-stone-800 transition">
+            Create Account
+          </button>
+        </div>
+
+        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Username</label>
+            <input id="authUsername" type="text" required minlength="2" maxlength="20" placeholder="e.g. ViratFan99" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Password</label>
+            <input id="authPassword" type="password" required minlength="4" placeholder="••••••" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" />
+          </div>
+
+          <!-- Registration-only fields -->
+          <div id="registerFields" class="hidden space-y-4">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">City / Club Tag (Optional)</label>
+              <input id="authClub" type="text" maxlength="24" placeholder="e.g. Mumbai / Austin" class="w-full px-4 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Pick Avatar</label>
+              <div id="avatarPicker" class="grid grid-cols-6 gap-2">
+                <button type="button" onclick="selectAvatar('🏏')" class="avatar-opt py-2 rounded-xl border-2 border-amber-500 bg-amber-50 text-xl">🏏</button>
+                <button type="button" onclick="selectAvatar('🦁')" class="avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl">🦁</button>
+                <button type="button" onclick="selectAvatar('⚡')" class="avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl">⚡</button>
+                <button type="button" onclick="selectAvatar('🔥')" class="avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl">🔥</button>
+                <button type="button" onclick="selectAvatar('👑')" class="avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl">👑</button>
+                <button type="button" onclick="selectAvatar('🎯')" class="avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl">🎯</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="authSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md shadow-amber-600/20 transition">
+            Sign In
+          </button>
+        </form>
+
+        <div class="relative my-5">
+          <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-stone-200"></div></div>
+          <div class="relative flex justify-center text-xs uppercase"><span class="bg-white px-3 text-stone-400 font-medium">or</span></div>
+        </div>
+
+        <button onclick="loginAsGuest()" class="w-full py-2.5 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 font-semibold text-sm transition">
+          Play as Guest
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 2: PLAY MATCH CONTAINER               -->
+    <!-- ========================================== -->
+    <section id="playView" class="hidden flex-1 flex flex-col gap-5">
+
+      <!-- Connection Status Bar -->
+      <div id="connectionBar" class="hidden flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm text-xs">
+        <div class="flex items-center gap-2">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="statusText" class="font-medium text-stone-700">Connecting...</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="roleBadge" class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-bold uppercase tracking-wider text-[10px]">HOST</span>
+          <button onclick="leaveMatch()" class="text-rose-600 hover:underline font-semibold">Leave</button>
+        </div>
+      </div>
+
+      <!-- SUB-SCREEN A: HOME / CREATE OR JOIN -->
+      <div id="homeScreen" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Create Room Card -->
+        <div class="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-lg font-bold text-stone-900">Create a Match</h2>
+              <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">Host</span>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Your Display Name</label>
+                <input id="playerNameInput" type="text" maxlength="20" placeholder="Enter your name" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Wickets</label>
+                  <select id="wicketsSelect" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <option value="1">1 Wicket</option>
+                    <option value="3" selected>3 Wickets</option>
+                    <option value="5">5 Wickets</option>
+                    <option value="10">10 Wickets</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Overs</label>
+                  <select id="oversSelect" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <option value="2">2 Overs</option>
+                    <option value="5" selected>5 Overs</option>
+                    <option value="10">10 Overs</option>
+                    <option value="0">Unlimited</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="createRoom()" class="mt-6 w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md shadow-amber-600/20 transition">
+            Create Room
+          </button>
+        </div>
+
+        <!-- Join Room Card + Rules -->
+        <div class="flex flex-col gap-5">
+          <div class="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-lg font-bold text-stone-900">Join a Match</h2>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Guest</span>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1.5">Room Code</label>
+                <input id="joinCodeInput" type="text" maxlength="10" placeholder="e.g. BC-A7K2M9" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm uppercase font-mono tracking-wider focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <button onclick="joinRoom()" class="w-full py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-sm shadow-md transition">
+                Join Room
+              </button>
+            </div>
+          </div>
+
+          <!-- Rules Card -->
+          <div class="bg-amber-50/80 rounded-3xl p-5 border border-amber-200/80">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900 mb-2.5">Book Cricket Rules (Even Pages)</h3>
+            <div class="grid grid-cols-5 gap-1.5 text-center text-xs">
+              <div class="bg-white rounded-xl p-2 border border-amber-200/70">
+                <div class="font-extrabold text-stone-800">..2</div>
+                <div class="text-[11px] text-stone-500">2 Runs</div>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-amber-200/70">
+                <div class="font-extrabold text-emerald-700">..4</div>
+                <div class="text-[11px] text-stone-500">4 Runs</div>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-amber-200/70">
+                <div class="font-extrabold text-indigo-700">..6</div>
+                <div class="text-[11px] text-stone-500">6 Runs</div>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-amber-300">
+                <div class="font-extrabold text-amber-700">..8</div>
+                <div class="text-[11px] text-amber-700 font-semibold">8 Runs!</div>
+              </div>
+              <div class="bg-white rounded-xl p-2 border border-rose-200">
+                <div class="font-extrabold text-rose-600">..0</div>
+                <div class="text-[11px] text-rose-600 font-semibold">OUT!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-SCREEN B: LOBBY WAITING ROOM -->
+      <div id="lobbyScreen" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm text-center max-w-lg mx-auto w-full">
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold mb-3">Waiting for Opponent</span>
+        <h2 class="text-xl font-extrabold text-stone-900">Share Your Room Code</h2>
+        <p class="text-sm text-stone-500 mt-1">Send this code or invite link to your friend in another city.</p>
+
+        <div class="my-6 p-4 rounded-2xl bg-stone-50 border border-stone-200">
+          <div id="lobbyRoomCode" class="text-3xl font-mono font-extrabold tracking-widest text-stone-900">BC-XXXXXX</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-6">
+          <button onclick="copyRoomCode()" class="py-2.5 px-4 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-800 font-semibold text-sm transition">
+            Copy Code
+          </button>
+          <button onclick="copyInviteLink()" class="py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm shadow-sm transition">
+            Copy Invite Link
+          </button>
+        </div>
+
+        <div id="lobbyMatchInfo" class="text-xs text-stone-500 bg-stone-50 rounded-xl py-2.5 px-4 border border-stone-200">
+          3 Wickets • 5 Overs
+        </div>
+      </div>
+
+      <!-- SUB-SCREEN C: COIN TOSS -->
+      <div id="tossScreen" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm text-center max-w-lg mx-auto w-full">
+        <h2 class="text-xl font-extrabold text-stone-900">Coin Toss</h2>
+        <p id="tossSubtitle" class="text-sm text-stone-500 mt-1">Waiting for toss...</p>
+
+        <div class="my-7 flex justify-center">
+          <div id="tossCoin" class="w-24 h-24 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 border-4 border-amber-200 shadow-lg flex items-center justify-center text-3xl font-extrabold text-amber-950">
+            🪙
+          </div>
+        </div>
+
+        <!-- Toss Call Buttons -->
+        <div id="tossCallControls" class="hidden grid grid-cols-2 gap-3">
+          <button onclick="makeTossCall('Heads')" class="py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-sm transition">
+            Heads
+          </button>
+          <button onclick="makeTossCall('Tails')" class="py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-sm transition">
+            Tails
+          </button>
+        </div>
+
+        <!-- Bat / Bowl Decision Buttons -->
+        <div id="tossDecisionControls" class="hidden grid grid-cols-2 gap-3">
+          <button onclick="makeTossDecision('bat')" class="py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md transition">
+            🏏 Bat First
+          </button>
+          <button onclick="makeTossDecision('bowl')" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition">
+            🥎 Bowl First
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-SCREEN D: LIVE GAMEPLAY -->
+      <div id="gameScreen" class="hidden flex flex-col gap-4">
+        <!-- Scoreboard Header -->
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-stone-200 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <span id="inningsBadge" class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">1st Innings</span>
+              <span id="battingTeamLabel" class="text-sm font-bold text-stone-800">Player 1 Batting</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleSound()" id="soundToggleBtn" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold text-stone-700 transition">
+                🔊 Sound On
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-baseline justify-between gap-4">
+            <div>
+              <div class="text-4xl sm:text-5xl font-extrabold text-stone-900 tracking-tight">
+                <span id="scoreRuns">0</span><span class="text-stone-400">/</span><span id="scoreWickets">0</span>
+              </div>
+              <div class="text-xs sm:text-sm text-stone-500 mt-1 font-medium">
+                Overs: <span id="scoreOvers" class="text-stone-800 font-bold">0.0</span>
+                <span id="maxOversLabel"></span>
+              </div>
+            </div>
+
+            <div id="targetBox" class="hidden text-right bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
+              <div class="text-[11px] uppercase tracking-wider font-bold text-amber-800">Target</div>
+              <div id="targetRuns" class="text-2xl font-extrabold text-amber-900">0</div>
+              <div id="needRunsText" class="text-xs font-semibold text-amber-700">Need 0 runs</div>
+            </div>
+          </div>
+
+          <!-- Ball-by-Ball History Strip -->
+          <div class="mt-4 pt-3 border-t border-stone-100 flex items-center gap-1.5 overflow-x-auto pb-1" id="ballHistoryStrip">
+            <span class="text-xs text-stone-400 italic">No balls bowled yet</span>
+          </div>
+        </div>
+
+        <!-- Animated Book Spread -->
+        <div class="book-scene">
+          <div id="bookSpread" class="book-spread relative rounded-2xl sm:rounded-3xl p-4 sm:p-8 min-h-[260px] sm:min-h-[300px] grid grid-cols-2 gap-4 sm:gap-8 overflow-hidden select-none">
+            <!-- Center Spine Shadow -->
+            <div class="book-spine pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-6"></div>
+
+            <!-- Animated Flipping Leaf Overlay -->
+            <div id="flippingLeaf" class="hidden flipping-leaf pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-[#faf5eb] border-l border-stone-300 shadow-2xl rounded-r-2xl z-20"></div>
+
+            <!-- Left Page (Odd Page) -->
+            <div class="page-lines relative flex flex-col justify-between p-2 sm:p-4">
+              <div class="flex items-center justify-between text-xs text-stone-400 font-serif-book">
+                <span>Chapter <span id="bookChapter">I</span></span>
+                <span id="leftPageNum" class="font-bold text-stone-500">1</span>
+              </div>
+              <div class="my-auto text-center">
+                <p class="font-serif-book italic text-stone-500 text-xs sm:text-sm leading-relaxed" id="bookQuote">
+                  "Keep your eye on the page and swing for the boundary."
+                </p>
+              </div>
+              <div class="text-[10px] text-stone-400 font-serif-book text-left">Book Cricket Classic</div>
+            </div>
+
+            <!-- Right Page (Even Scoring Page) -->
+            <div class="page-lines relative flex flex-col justify-between p-2 sm:p-4">
+              <div class="flex items-center justify-between text-xs text-stone-400 font-serif-book">
+                <span>Even Page</span>
+                <span id="rightPageNum" class="font-bold text-stone-800 text-sm sm:text-base">2</span>
+              </div>
+
+              <div class="my-auto text-center">
+                <div id="outcomeBadge" class="inline-block px-4 py-2 rounded-2xl bg-stone-100 text-stone-800 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm">
+                  READY
+                </div>
+                <div id="outcomeSubtext" class="text-xs text-stone-500 mt-2 font-medium">
+                  Tap Flip Page to play
+                </div>
+              </div>
+
+              <div class="text-[10px] text-stone-400 font-serif-book text-right" id="rightPageFooter">Page 2</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Controls & Live Reactions -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <button id="flipPageBtn" onclick="flipBookPage()" class="flex-1 py-4 px-6 rounded-2xl bg-amber-600 hover:bg-amber-700 disabled:bg-stone-300 disabled:text-stone-500 text-white font-extrabold text-base shadow-lg shadow-amber-600/20 transition active:scale-[0.98]">
+            📖 Flip Page
+          </button>
+
+          <div class="flex items-center justify-center gap-2">
+            <button onclick="sendReaction('🙌 Howzat!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">🙌 Howzat!</button>
+            <button onclick="sendReaction('🔥 Sixer!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">🔥 Sixer!</button>
+            <button onclick="sendReaction('💥 Clean Bowled!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">💥 Bowled!</button>
+            <button onclick="sendReaction('😅 Unlucky!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">😅 Unlucky!</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-SCREEN E: INNINGS BREAK -->
+      <div id="inningsBreakScreen" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm text-center max-w-lg mx-auto w-full">
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold mb-3">Innings Complete</span>
+        <h2 class="text-2xl font-extrabold text-stone-900">Innings Break</h2>
+        <p id="inningsBreakSummary" class="text-sm text-stone-600 mt-2">1st Innings Score: 0/0</p>
+
+        <div class="my-6 p-5 rounded-2xl bg-amber-50 border border-amber-200">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-800">Target for 2nd Innings</div>
+          <div id="breakTargetScore" class="text-4xl font-extrabold text-amber-950 mt-1">1</div>
+        </div>
+
+        <button id="startSecondInningsBtn" onclick="startSecondInnings()" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md transition">
+          Start 2nd Innings
+        </button>
+        <p id="waitingHostInningsText" class="hidden text-xs text-stone-500 mt-3">Waiting for Host to start the 2nd Innings...</p>
+      </div>
+
+      <!-- SUB-SCREEN F: MATCH SUMMARY -->
+      <div id="summaryScreen" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm text-center max-w-lg mx-auto w-full">
+        <div class="text-4xl mb-2">🏆</div>
+        <h2 id="summaryHeadline" class="text-2xl font-extrabold text-stone-900">Match Over!</h2>
+        <p id="summarySubtext" class="text-sm text-stone-600 mt-1"></p>
+
+        <div class="grid grid-cols-2 gap-3 my-6 text-left">
+          <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200">
+            <div id="sumInnings1Team" class="text-xs font-bold text-stone-500 uppercase">1st Innings</div>
+            <div id="sumInnings1Score" class="text-2xl font-extrabold text-stone-900 mt-1">0/0</div>
+            <div id="sumInnings1Overs" class="text-xs text-stone-500">0.0 ov</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200">
+            <div id="sumInnings2Team" class="text-xs font-bold text-stone-500 uppercase">2nd Innings</div>
+            <div id="sumInnings2Score" class="text-2xl font-extrabold text-stone-900 mt-1">0/0</div>
+            <div id="sumInnings2Overs" class="text-xs text-stone-500">0.0 ov</div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="playAgainBtn" onclick="playAgain()" class="flex-1 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md transition">
+            Play Again
+          </button>
+          <button onclick="switchMainView('stats')" class="flex-1 py-3 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-sm transition">
+            View Stats
+          </button>
+        </div>
+        <p id="waitingHostRematchText" class="hidden text-xs text-stone-500 mt-3">Only Host can trigger Play Again.</p>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 3: PLAYER STATS DASHBOARD             -->
+    <!-- ========================================== -->
+    <section id="statsScreen" class="hidden flex-1 flex flex-col gap-5">
+      <!-- Profile Switcher & Actions -->
+      <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div id="statsAvatar" class="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center text-2xl">🏏</div>
+          <div>
+            <h2 id="statsPlayerName" class="text-lg font-extrabold text-stone-900">Player</h2>
+            <p id="statsPlayerClub" class="text-xs text-stone-500">Independent</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="statsProfileSelect" onchange="renderStatsDashboard()" class="px-3 py-2 rounded-xl border border-stone-300 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="me">My Stats</option>
+          </select>
+          <button onclick="exportStatsJson()" class="px-3 py-2 rounded-xl border border-stone-300 hover:bg-stone-50 text-xs font-semibold text-stone-700 transition">
+            Export JSON
+          </button>
+          <label class="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold cursor-pointer transition">
+            Import JSON
+            <input type="file" accept=".json" onchange="importStatsJson(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Career Overview -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 text-center">
+          <div class="text-xs text-stone-500 font-semibold">Matches</div>
+          <div id="statMatches" class="text-2xl font-extrabold text-stone-900 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 text-center">
+          <div class="text-xs text-stone-500 font-semibold">Wins</div>
+          <div id="statWins" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 text-center">
+          <div class="text-xs text-stone-500 font-semibold">Losses</div>
+          <div id="statLosses" class="text-2xl font-extrabold text-rose-600 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 text-center">
+          <div class="text-xs text-stone-500 font-semibold">Ties</div>
+          <div id="statTies" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-stone-200 text-center col-span-2 sm:col-span-1">
+          <div class="text-xs text-stone-500 font-semibold">Win Rate</div>
+          <div id="statWinRate" class="text-2xl font-extrabold text-stone-900 mt-1">0%</div>
+        </div>
+      </div>
+
+      <!-- Batting & Bowling Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Batting -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm">
+          <h3 class="text-sm font-bold text-stone-900 uppercase tracking-wider mb-4">🏏 Batting Career</h3>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Total Runs</div>
+              <div id="statBatRuns" class="text-xl font-extrabold text-stone-900">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">High Score</div>
+              <div id="statHighScore" class="text-xl font-extrabold text-amber-700">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Strike Rate</div>
+              <div id="statStrikeRate" class="text-xl font-extrabold text-stone-900">0.0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Batting Avg</div>
+              <div id="statBatAvg" class="text-xl font-extrabold text-stone-900">0.0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bowling -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm">
+          <h3 class="text-sm font-bold text-stone-900 uppercase tracking-wider mb-4">🥎 Bowling Career</h3>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Wickets Taken</div>
+              <div id="statBowlWickets" class="text-xl font-extrabold text-stone-900">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Balls Bowled</div>
+              <div id="statBowlBalls" class="text-xl font-extrabold text-stone-900">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Runs Conceded</div>
+              <div id="statBowlRuns" class="text-xl font-extrabold text-stone-900">0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-100">
+              <div class="text-xs text-stone-500">Economy Rate</div>
+              <div id="statEconomy" class="text-xl font-extrabold text-emerald-700">0.00</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Page Outcome Breakdown Chart -->
+      <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm">
+        <h3 class="text-sm font-bold text-stone-900 uppercase tracking-wider mb-4">📖 Page Outcome Breakdown</h3>
+        <div id="outcomeBreakdownBars" class="space-y-3"></div>
+      </div>
+
+      <!-- Recent Match History -->
+      <div class="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm">
+        <h3 class="text-sm font-bold text-stone-900 uppercase tracking-wider mb-4">📜 Recent Match History</h3>
+        <div id="matchHistoryList" class="space-y-2.5 text-sm">
+          <p class="text-stone-400 text-xs italic">No matches played yet.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. AUTHENTICATION & PLAYER STATS STORAGE
+    // ==========================================
+    const USERS_STORAGE_KEY = 'bc_users_v1';
+    const SESSION_STORAGE_KEY = 'bc_session_v1';
+    const OPPONENTS_STORAGE_KEY = 'bc_opponents_v1';
+
+    let authMode = 'signin';
+    let selectedAvatar = '🏏';
+    let currentUser = null;
+    let liveOpponentProfile = null;
+    let statsRecordedForCurrentMatch = false;
+
+    function createEmptyStats() {
+      return {
+        matches: 0,
+        wins: 0,
+        losses: 0,
+        ties: 0,
+        batRuns: 0,
+        batBalls: 0,
+        batOuts: 0,
+        highScore: 0,
+        bowlWickets: 0,
+        bowlBalls: 0,
+        bowlRuns: 0,
+        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0 },
+        history: []
+      };
+    }
+
+    async function hashPassword(password) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(password);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function getUsersMap() {
+      try {
+        return JSON.parse(localStorage.getItem(USERS_STORAGE_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveUsersMap(users) {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    }
+
+    function getOpponentsMap() {
+      try {
+        return JSON.parse(localStorage.getItem(OPPONENTS_STORAGE_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveOpponentProfile(profile) {
+      if (!profile || !profile.username) return;
+      const map = getOpponentsMap();
+      map[profile.username.toLowerCase()] = profile;
+      localStorage.setItem(OPPONENTS_STORAGE_KEY, JSON.stringify(map));
+    }
+
+    function setAuthTab(mode) {
+      authMode = mode;
+      const signInBtn = document.getElementById('tabSignIn');
+      const regBtn = document.getElementById('tabRegister');
+      const regFields = document.getElementById('registerFields');
+      const submitBtn = document.getElementById('authSubmitBtn');
+
+      if (mode === 'signin') {
+        signInBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-white text-stone-900 shadow-sm transition';
+        regBtn.className = 'py-2 rounded-lg text-sm font-semibold text-stone-500 hover:text-stone-800 transition';
+        regFields.classList.add('hidden');
+        submitBtn.textContent = 'Sign In';
+      } else {
+        regBtn.className = 'py-2 rounded-lg text-sm font-semibold bg-white text-stone-900 shadow-sm transition';
+        signInBtn.className = 'py-2 rounded-lg text-sm font-semibold text-stone-500 hover:text-stone-800 transition';
+        regFields.classList.remove('hidden');
+        submitBtn.textContent = 'Create Account';
+      }
+    }
+
+    function selectAvatar(emoji) {
+      selectedAvatar = emoji;
+      document.querySelectorAll('.avatar-opt').forEach(btn => {
+        if (btn.textContent.trim() === emoji) {
+          btn.className = 'avatar-opt py-2 rounded-xl border-2 border-amber-500 bg-amber-50 text-xl';
+        } else {
+          btn.className = 'avatar-opt py-2 rounded-xl border border-stone-200 hover:bg-stone-50 text-xl';
+        }
+      });
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const club = document.getElementById('authClub').value.trim() || 'Independent';
+
+      if (username.length < 2) return showToast('Username must be at least 2 characters.', 'error');
+      const users = getUsersMap();
+      const key = username.toLowerCase();
+      const passHash = await hashPassword(password);
+
+      if (authMode === 'register') {
+        if (users[key]) return showToast('Username already exists. Please sign in.', 'error');
+        users[key] = {
+          username,
+          passwordHash: passHash,
+          avatar: selectedAvatar,
+          club,
+          isGuest: false,
+          stats: createEmptyStats()
+        };
+        saveUsersMap(users);
+        loginSuccess(users[key]);
+        showToast(`Welcome, ${username}!`, 'success');
+      } else {
+        const user = users[key];
+        if (!user || user.passwordHash !== passHash) {
+          return showToast('Invalid username or password.', 'error');
+        }
+        loginSuccess(user);
+        showToast(`Welcome back, ${user.username}!`, 'success');
+      }
+    }
+
+    function loginAsGuest() {
+      const guestUser = {
+        username: `Guest_${Math.floor(100 + Math.random() * 900)}`,
+        avatar: '🏏',
+        club: 'Guest Player',
+        isGuest: true,
+        stats: createEmptyStats()
+      };
+      loginSuccess(guestUser);
+      showToast('Signed in as Guest (stats saved locally for this session).', 'info');
+    }
+
+    function loginSuccess(user) {
+      currentUser = user;
+      if (!user.isGuest) {
+        localStorage.setItem(SESSION_STORAGE_KEY, user.username.toLowerCase());
+      } else {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('topNav').classList.remove('hidden');
+      document.getElementById('navUserAvatar').textContent = user.avatar || '🏏';
+      document.getElementById('navUserName').textContent = user.username;
+      document.getElementById('playerNameInput').value = user.username;
+
+      switchMainView('play');
+      checkInviteUrlParam();
+    }
+
+    function logoutUser() {
+      leaveMatch(true);
+      currentUser = null;
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      document.getElementById('topNav').classList.add('hidden');
+      document.getElementById('playView').classList.add('hidden');
+      document.getElementById('statsScreen').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+      showToast('Logged out.', 'info');
+    }
+
+    function persistCurrentUserStats() {
+      if (!currentUser || currentUser.isGuest) return;
+      const users = getUsersMap();
+      const key = currentUser.username.toLowerCase();
+      users[key] = currentUser;
+      saveUsersMap(users);
+    }
+
+    function switchMainView(view) {
+      const playView = document.getElementById('playView');
+      const statsScreen = document.getElementById('statsScreen');
+      const navPlayBtn = document.getElementById('navPlayBtn');
+      const navStatsBtn = document.getElementById('navStatsBtn');
+
+      if (view === 'play') {
+        playView.classList.remove('hidden');
+        statsScreen.classList.add('hidden');
+        navPlayBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-600 text-white shadow-sm transition';
+        navStatsBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-stone-600 hover:bg-stone-100 transition';
+      } else {
+        playView.classList.add('hidden');
+        statsScreen.classList.remove('hidden');
+        navStatsBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-600 text-white shadow-sm transition';
+        navPlayBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-stone-600 hover:bg-stone-100 transition';
+        populateStatsSelector();
+        renderStatsDashboard();
+      }
+    }
+
+    function populateStatsSelector() {
+      const select = document.getElementById('statsProfileSelect');
+      const prevVal = select.value;
+      select.innerHTML = `<option value="me">My Stats (${currentUser?.username || 'Me'})</option>`;
+
+      if (liveOpponentProfile) {
+        select.innerHTML += `<option value="live">Live Opponent (${liveOpponentProfile.username})</option>`;
+      }
+
+      const opponents = getOpponentsMap();
+      Object.keys(opponents).forEach(key => {
+        if (!liveOpponentProfile || key !== liveOpponentProfile.username.toLowerCase()) {
+          select.innerHTML += `<option value="opp:${key}">${opponents[key].username}</option>`;
+        }
+      });
+
+      if ([...select.options].some(o => o.value === prevVal)) {
+        select.value = prevVal;
+      }
+    }
+
+    function renderStatsDashboard() {
+      const selectVal = document.getElementById('statsProfileSelect').value;
+      let profile = currentUser;
+
+      if (selectVal === 'live' && liveOpponentProfile) {
+        profile = liveOpponentProfile;
+      } else if (selectVal.startsWith('opp:')) {
+        const key = selectVal.slice(4);
+        profile = getOpponentsMap()[key] || currentUser;
+      }
+
+      if (!profile) return;
+      const s = profile.stats || createEmptyStats();
+
+      document.getElementById('statsAvatar').textContent = profile.avatar || '🏏';
+      document.getElementById('statsPlayerName').textContent = profile.username;
+      document.getElementById('statsPlayerClub').textContent = profile.club || 'Independent';
+
+      document.getElementById('statMatches').textContent = s.matches;
+      document.getElementById('statWins').textContent = s.wins;
+      document.getElementById('statLosses').textContent = s.losses;
+      document.getElementById('statTies').textContent = s.ties;
+      const winRate = s.matches > 0 ? Math.round((s.wins / s.matches) * 100) : 0;
+      document.getElementById('statWinRate').textContent = `${winRate}%`;
+
+      document.getElementById('statBatRuns').textContent = s.batRuns;
+      document.getElementById('statHighScore').textContent = s.highScore;
+      const sr = s.batBalls > 0 ? ((s.batRuns / s.batBalls) * 100).toFixed(1) : '0.0';
+      document.getElementById('statStrikeRate').textContent = sr;
+      const avg = s.batOuts > 0 ? (s.batRuns / s.batOuts).toFixed(1) : s.batRuns.toFixed(1);
+      document.getElementById('statBatAvg').textContent = avg;
+
+      document.getElementById('statBowlWickets').textContent = s.bowlWickets;
+      document.getElementById('statBowlBalls').textContent = s.bowlBalls;
+      document.getElementById('statBowlRuns').textContent = s.bowlRuns;
+      const econ = s.bowlBalls > 0 ? (s.bowlRuns / (s.bowlBalls / 6)).toFixed(2) : '0.00';
+      document.getElementById('statEconomy').textContent = econ;
+
+      // Outcome Breakdown Bars
+      const outcomes = s.outcomes || { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0 };
+      const totalOutcomes = Object.values(outcomes).reduce((a, b) => a + b, 0) || 1;
+      const labels = [
+        { key: '2', label: 'Page ..2 (2 Runs)', color: 'bg-stone-500' },
+        { key: '4', label: 'Page ..4 (4 Runs)', color: 'bg-emerald-500' },
+        { key: '6', label: 'Page ..6 (6 Runs)', color: 'bg-indigo-500' },
+        { key: '8', label: 'Page ..8 (8 Runs)', color: 'bg-amber-500' },
+        { key: '0', label: 'Page ..0 (OUT)', color: 'bg-rose-500' }
+      ];
+
+      document.getElementById('outcomeBreakdownBars').innerHTML = labels.map(item => {
+        const count = outcomes[item.key] || 0;
+        const pct = Math.round((count / totalOutcomes) * 100);
+        return `
+          <div>
+            <div class="flex justify-between text-xs font-semibold text-stone-700 mb-1">
+              <span>${item.label}</span>
+              <span>${count} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
+              <div class="${item.color} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Match History
+      const historyEl = document.getElementById('matchHistoryList');
+      if (!s.history || s.history.length === 0) {
+        historyEl.innerHTML = '<p class="text-stone-400 text-xs italic">No matches played yet.</p>';
+      } else {
+        historyEl.innerHTML = s.history.slice(0, 10).map(m => {
+          const badgeColor = m.result === 'WIN' ? 'bg-emerald-100 text-emerald-800' : m.result === 'LOSS' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800';
+          return `
+            <div class="flex items-center justify-between p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+              <div>
+                <div class="font-bold text-stone-800 text-xs sm:text-sm">vs ${m.opponent}</div>
+                <div class="text-[11px] text-stone-500">${m.summary} • ${m.date}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${badgeColor}">${m.result}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function exportStatsJson() {
+      if (!currentUser) return;
+      const blob = new Blob([JSON.stringify(currentUser, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `book_cricket_${currentUser.username}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Profile JSON exported!', 'success');
+    }
+
+    function importStatsJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.username || !imported.stats) throw new Error('Invalid profile file');
+          currentUser.stats = imported.stats;
+          persistCurrentUserStats();
+          renderStatsDashboard();
+          showToast('Stats imported successfully!', 'success');
+        } catch (err) {
+          showToast('Invalid JSON profile file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
     // ==========================================
     // 2. WEBSOCKET RELAY (MQTT) & GAME LOGIC
     // ==========================================
@@ -20,7 +962,6 @@
       'wss://broker.hivemq.com:8884/mqtt'
     ];
 
-    // Dynamically load MQTT.js library if not already loaded
     function loadMqttLibrary() {
       return new Promise((resolve, reject) => {
         if (window.mqtt) return resolve();
@@ -38,7 +979,6 @@
       });
     }
 
-    // Create a lightweight connection wrapper compatible with sendPeerMessage()
     function createRelayConnection() {
       return {
         open: true,
@@ -59,7 +999,6 @@
       };
     }
 
-    // Connect to MQTT over Secure WebSockets with automatic broker fallback
     async function connectMqttBroker(roomCode, onSubscribed, onMessage, brokerIndex = 0) {
       try {
         await loadMqttLibrary();
@@ -101,7 +1040,6 @@
       mqttClient.on('message', (topic, message) => {
         try {
           const parsed = JSON.parse(message.toString());
-          // Ignore our own echoed messages
           if (parsed.sender === myRole) return;
           onMessage(parsed.payload);
         } catch (e) {
@@ -122,8 +1060,7 @@
         }
       });
     }
-<!-- ... existing code ... -->
-    // Generate short Room Code like BC-4829X1 (avoids collisions)
+
     function generateRoomCode() {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       let code = '';
@@ -133,9 +1070,32 @@
       return `BC-${code}`;
     }
 
-    // Screen Switcher
-<!-- ... existing code ... -->
-    // Create Room (Host)
+    function showSubScreen(screenId) {
+      ['homeScreen', 'lobbyScreen', 'tossScreen', 'gameScreen', 'inningsBreakScreen', 'summaryScreen'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    function setConnectionStatus(state, text, role) {
+      const bar = document.getElementById('connectionBar');
+      const dot = document.getElementById('statusDot');
+      const txt = document.getElementById('statusText');
+      const badge = document.getElementById('roleBadge');
+
+      bar.classList.remove('hidden');
+      txt.textContent = text;
+      badge.textContent = role || 'PLAYER';
+
+      if (state === 'connected') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+      } else if (state === 'connecting') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+      }
+    }
+
     function createRoom() {
       const name = document.getElementById('playerNameInput').value.trim() || 'Player 1';
       const wickets = parseInt(document.getElementById('wicketsSelect').value, 10);
@@ -145,6 +1105,7 @@
       myRole = 'host';
       currentRoomCode = generateRoomCode();
       conn = null;
+      statsRecordedForCurrentMatch = false;
 
       setConnectionStatus('connecting', `Creating room ${currentRoomCode}...`, 'HOST');
 
@@ -175,7 +1136,6 @@
           showToast(`Room ${currentRoomCode} created!`, 'success');
         },
         (payload) => {
-          // Activate connection on first message from Guest
           if (!conn || !conn.open) {
             conn = createRelayConnection();
             setConnectionStatus('connected', `Connected to ${currentRoomCode}`, 'HOST');
@@ -194,21 +1154,17 @@
       );
     }
 
-    // Join Room (Guest)
     function joinRoom() {
       const name = document.getElementById('playerNameInput').value.trim() || 'Player 2';
       let code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-      if (!code) {
-        return showToast('Please enter a Room Code.', 'error');
-      }
-      if (!code.startsWith('BC-')) {
-        code = `BC-${code}`;
-      }
+      if (!code) return showToast('Please enter a Room Code.', 'error');
+      if (!code.startsWith('BC-')) code = `BC-${code}`;
 
       isHost = false;
       myRole = 'guest';
       currentRoomCode = code;
       conn = null;
+      statsRecordedForCurrentMatch = false;
 
       if (connectTimeoutId) clearTimeout(connectTimeoutId);
       setConnectionStatus('connecting', `Connecting to ${code}...`, 'GUEST');
@@ -227,7 +1183,6 @@
           };
           conn.send({ type: 'JOIN_HELLO', name, profile: myProfile });
 
-          // Fail gracefully if Host is not in the room
           connectTimeoutId = setTimeout(() => {
             if (!matchData) {
               if (conn) conn.close();
@@ -247,4 +1202,609 @@
         }
       );
     }
-<!-- ... existing code ... -->
+
+    function leaveMatch(silent = false) {
+      if (connectTimeoutId) clearTimeout(connectTimeoutId);
+      if (conn) {
+        try { conn.close(); } catch (e) {}
+        conn = null;
+      }
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+        mqttClient = null;
+      }
+      matchData = null;
+      currentRoomCode = null;
+      lastPlayIdSeen = 0;
+      document.getElementById('connectionBar').classList.add('hidden');
+      showSubScreen('homeScreen');
+      if (!silent) showToast('Left the match.', 'info');
+    }
+
+    function sendPeerMessage(msg) {
+      if (conn && conn.open) {
+        conn.send(msg);
+      }
+    }
+
+    function broadcastState() {
+      if (isHost && matchData) {
+        sendPeerMessage({ type: 'STATE_SYNC', state: matchData });
+      }
+    }
+
+    function handlePeerData(data) {
+      if (!data || !data.type) return;
+
+      if (data.type === 'PROFILE_SYNC' && data.profile) {
+        liveOpponentProfile = data.profile;
+        saveOpponentProfile(data.profile);
+        return;
+      }
+
+      if (data.type === 'REACTION') {
+        showToast(`${data.sender}: ${data.text}`, 'reaction');
+        playReactionSound();
+        return;
+      }
+
+      if (isHost) {
+        if (data.type === 'JOIN_HELLO') {
+          if (data.profile) {
+            liveOpponentProfile = data.profile;
+            saveOpponentProfile(data.profile);
+          }
+          matchData.guest = { name: data.name || 'Player 2' };
+          matchData.status = 'toss';
+          broadcastState();
+          renderMatchState();
+        } else if (data.type === 'ACTION_FLIP_PAGE') {
+          if (matchData.status === 'playing' && matchData.battingRole === 'guest') {
+            processBookFlip();
+          }
+        } else if (data.type === 'ACTION_TOSS_DECISION') {
+          if (matchData.status === 'toss' && matchData.toss.winnerRole === 'guest') {
+            applyTossDecision(data.decision);
+          }
+        }
+      } else {
+        if (data.type === 'STATE_SYNC') {
+          matchData = data.state;
+          renderMatchState();
+        }
+      }
+    }
+
+    // Toss Logic
+    function makeTossCall(call) {
+      if (!isHost || matchData.toss.call) return;
+      matchData.toss.call = call;
+      const result = Math.random() < 0.5 ? 'Heads' : 'Tails';
+      matchData.toss.result = result;
+      matchData.toss.winnerRole = call === result ? 'host' : 'guest';
+
+      const coin = document.getElementById('tossCoin');
+      coin.classList.remove('coin-spinning');
+      void coin.offsetWidth;
+      coin.classList.add('coin-spinning');
+
+      broadcastState();
+      renderMatchState();
+    }
+
+    function makeTossDecision(decision) {
+      if (myRole !== matchData.toss.winnerRole) return;
+      if (isHost) {
+        applyTossDecision(decision);
+      } else {
+        sendPeerMessage({ type: 'ACTION_TOSS_DECISION', decision });
+      }
+    }
+
+    function applyTossDecision(decision) {
+      matchData.toss.decision = decision;
+      const winner = matchData.toss.winnerRole;
+      const loser = winner === 'host' ? 'guest' : 'host';
+      matchData.battingRole = decision === 'bat' ? winner : loser;
+      matchData.bowlingRole = decision === 'bat' ? loser : winner;
+      matchData.status = 'playing';
+      matchData.innings = 1;
+      broadcastState();
+      renderMatchState();
+    }
+
+    // Gameplay Logic (Host authoritative)
+    function flipBookPage() {
+      if (!matchData || matchData.status !== 'playing') return;
+      if (myRole !== matchData.battingRole) return;
+
+      if (isHost) {
+        processBookFlip();
+      } else {
+        sendPeerMessage({ type: 'ACTION_FLIP_PAGE' });
+      }
+    }
+
+    function processBookFlip() {
+      const inn = matchData.innings;
+      const scoreObj = matchData.scores[inn];
+
+      // Random even page between 2 and 298
+      const evenPage = (Math.floor(Math.random() * 149) + 1) * 2;
+      const lastDigit = evenPage % 10;
+
+      let runs = 0;
+      let isOut = false;
+
+      if (lastDigit === 0) {
+        isOut = true;
+      } else {
+        runs = lastDigit; // 2->2, 4->4, 6->6, 8->8
+      }
+
+      scoreObj.balls += 1;
+      if (isOut) {
+        scoreObj.wickets += 1;
+        scoreObj.history.push('W');
+      } else {
+        scoreObj.runs += runs;
+        scoreObj.history.push(String(runs));
+      }
+
+      matchData.lastPlay = {
+        id: Date.now(),
+        page: evenPage,
+        runs,
+        isOut
+      };
+
+      // Check innings end
+      const maxWickets = matchData.config.wickets;
+      const maxBalls = matchData.config.overs > 0 ? matchData.config.overs * 6 : Infinity;
+      const target = inn === 2 ? matchData.scores[1].runs + 1 : Infinity;
+
+      const targetChased = inn === 2 && scoreObj.runs >= target;
+      const allOut = scoreObj.wickets >= maxWickets;
+      const oversDone = scoreObj.balls >= maxBalls;
+
+      if (targetChased || allOut || oversDone) {
+        if (inn === 1) {
+          matchData.status = 'innings_break';
+        } else {
+          finalizeMatch();
+        }
+      }
+
+      broadcastState();
+      renderMatchState();
+    }
+
+    function startSecondInnings() {
+      if (!isHost || matchData.status !== 'innings_break') return;
+      const prevBat = matchData.battingRole;
+      matchData.battingRole = matchData.bowlingRole;
+      matchData.bowlingRole = prevBat;
+      matchData.innings = 2;
+      matchData.status = 'playing';
+      broadcastState();
+      renderMatchState();
+    }
+
+    function finalizeMatch() {
+      matchData.status = 'finished';
+      const s1 = matchData.scores[1];
+      const s2 = matchData.scores[2];
+      const firstBatRole = matchData.bowlingRole; // In 2nd innings, bowlingRole batted 1st
+      const secondBatRole = matchData.battingRole;
+
+      const firstName = matchData[firstBatRole]?.name || 'Player 1';
+      const secondName = matchData[secondBatRole]?.name || 'Player 2';
+
+      if (s2.runs > s1.runs) {
+        matchData.winnerRole = secondBatRole;
+        const wktsLeft = matchData.config.wickets - s2.wickets;
+        matchData.resultText = `${secondName} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'}!`;
+      } else if (s1.runs > s2.runs) {
+        matchData.winnerRole = firstBatRole;
+        const margin = s1.runs - s2.runs;
+        matchData.resultText = `${firstName} won by ${margin} run${margin === 1 ? '' : 's'}!`;
+      } else {
+        matchData.winnerRole = 'tie';
+        matchData.resultText = `Match Tied! (${s1.runs} - ${s2.runs})`;
+      }
+    }
+
+    function playAgain() {
+      if (!isHost) return;
+      statsRecordedForCurrentMatch = false;
+      matchData.status = 'toss';
+      matchData.toss = { caller: 'host', call: null, result: null, winnerRole: null, decision: null };
+      matchData.innings = 1;
+      matchData.battingRole = null;
+      matchData.bowlingRole = null;
+      matchData.scores = {
+        1: { runs: 0, wickets: 0, balls: 0, history: [] },
+        2: { runs: 0, wickets: 0, balls: 0, history: [] }
+      };
+      matchData.lastPlay = null;
+      matchData.winnerRole = null;
+      matchData.resultText = '';
+      broadcastState();
+      renderMatchState();
+    }
+
+    function sendReaction(text) {
+      const myName = matchData?.[myRole]?.name || currentUser?.username || 'Player';
+      showToast(`You: ${text}`, 'reaction');
+      playReactionSound();
+      sendPeerMessage({ type: 'REACTION', sender: myName, text });
+    }
+
+    // ==========================================
+    // 3. UI RENDERING & STATS RECORDING
+    // ==========================================
+    function formatOvers(balls) {
+      return `${Math.floor(balls / 6)}.${balls % 6}`;
+    }
+
+    function renderMatchState() {
+      if (!matchData) return;
+
+      if (matchData.status === 'lobby') {
+        showSubScreen('lobbyScreen');
+        document.getElementById('lobbyRoomCode').textContent = matchData.roomCode;
+        const ovLabel = matchData.config.overs === 0 ? 'Unlimited Overs' : `${matchData.config.overs} Overs`;
+        document.getElementById('lobbyMatchInfo').textContent = `${matchData.config.wickets} Wickets • ${ovLabel}`;
+        return;
+      }
+
+      if (matchData.status === 'toss') {
+        showSubScreen('tossScreen');
+        const toss = matchData.toss;
+        const callCtrl = document.getElementById('tossCallControls');
+        const decCtrl = document.getElementById('tossDecisionControls');
+        const sub = document.getElementById('tossSubtitle');
+
+        callCtrl.classList.add('hidden');
+        decCtrl.classList.add('hidden');
+
+        if (!toss.call) {
+          document.getElementById('tossCoin').textContent = '🪙';
+          if (isHost) {
+            sub.textContent = 'Call Heads or Tails!';
+            callCtrl.classList.remove('hidden');
+          } else {
+            sub.textContent = `Waiting for ${matchData.host.name} to call the toss...`;
+          }
+        } else if (!toss.decision) {
+          document.getElementById('tossCoin').textContent = toss.result === 'Heads' ? '👑' : '🦅';
+          const winnerName = matchData[toss.winnerRole]?.name || 'Winner';
+          if (myRole === toss.winnerRole) {
+            sub.textContent = `It's ${toss.result}! You won the toss. Choose to Bat or Bowl:`;
+            decCtrl.classList.remove('hidden');
+          } else {
+            sub.textContent = `It's ${toss.result}! ${winnerName} won the toss and is choosing...`;
+          }
+        }
+        return;
+      }
+
+      if (matchData.status === 'playing') {
+        showSubScreen('gameScreen');
+        const inn = matchData.innings;
+        const score = matchData.scores[inn];
+        const batName = matchData[matchData.battingRole]?.name || 'Batter';
+        const isMyTurn = myRole === matchData.battingRole;
+
+        document.getElementById('inningsBadge').textContent = inn === 1 ? '1st Innings' : '2nd Innings';
+        document.getElementById('battingTeamLabel').textContent = `${batName} Batting${isMyTurn ? ' (You)' : ''}`;
+        document.getElementById('scoreRuns').textContent = score.runs;
+        document.getElementById('scoreWickets').textContent = score.wickets;
+        document.getElementById('scoreOvers').textContent = formatOvers(score.balls);
+        document.getElementById('maxOversLabel').textContent = matchData.config.overs > 0 ? `/ ${matchData.config.overs}` : '(Unlimited)';
+
+        const targetBox = document.getElementById('targetBox');
+        if (inn === 2) {
+          targetBox.classList.remove('hidden');
+          const target = matchData.scores[1].runs + 1;
+          const needed = Math.max(0, target - score.runs);
+          document.getElementById('targetRuns').textContent = target;
+          document.getElementById('needRunsText').textContent = `Need ${needed} run${needed === 1 ? '' : 's'}`;
+        } else {
+          targetBox.classList.add('hidden');
+        }
+
+        // Ball History Strip
+        const strip = document.getElementById('ballHistoryStrip');
+        if (score.history.length === 0) {
+          strip.innerHTML = '<span class="text-xs text-stone-400 italic">No balls bowled yet</span>';
+        } else {
+          strip.innerHTML = score.history.slice(-14).map(b => {
+            let cls = 'bg-stone-100 text-stone-800';
+            if (b === 'W') cls = 'bg-rose-100 text-rose-700 border border-rose-300';
+            else if (b === '4') cls = 'bg-emerald-100 text-emerald-700 border border-emerald-300';
+            else if (b === '6') cls = 'bg-indigo-100 text-indigo-700 border border-indigo-300';
+            else if (b === '8') cls = 'bg-amber-100 text-amber-800 border border-amber-300';
+            return `<span class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${cls}">${b}</span>`;
+          }).join('');
+        }
+
+        // Flip Button State
+        const flipBtn = document.getElementById('flipPageBtn');
+        flipBtn.disabled = !isMyTurn;
+        flipBtn.textContent = isMyTurn ? '📖 Flip Page' : `⏳ ${batName} is batting...`;
+
+        // Animate Book Spread if new play
+        if (matchData.lastPlay && matchData.lastPlay.id !== lastPlayIdSeen) {
+          lastPlayIdSeen = matchData.lastPlay.id;
+          triggerBookAnimation(matchData.lastPlay);
+        }
+        return;
+      }
+
+      if (matchData.status === 'innings_break') {
+        showSubScreen('inningsBreakScreen');
+        const s1 = matchData.scores[1];
+        document.getElementById('inningsBreakSummary').textContent = `1st Innings Score: ${s1.runs}/${s1.wickets} (${formatOvers(s1.balls)} ov)`;
+        document.getElementById('breakTargetScore').textContent = s1.runs + 1;
+
+        const btn = document.getElementById('startSecondInningsBtn');
+        const waitTxt = document.getElementById('waitingHostInningsText');
+        if (isHost) {
+          btn.classList.remove('hidden');
+          waitTxt.classList.add('hidden');
+        } else {
+          btn.classList.add('hidden');
+          waitTxt.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (matchData.status === 'finished') {
+        showSubScreen('summaryScreen');
+        document.getElementById('summaryHeadline').textContent = matchData.resultText || 'Match Over!';
+        document.getElementById('summarySubtext').textContent = `${matchData.config.wickets} Wickets • ${matchData.config.overs || 'Unlimited'} Overs`;
+
+        const firstBatRole = matchData.bowlingRole;
+        const secondBatRole = matchData.battingRole;
+        const s1 = matchData.scores[1];
+        const s2 = matchData.scores[2];
+
+        document.getElementById('sumInnings1Team').textContent = `${matchData[firstBatRole]?.name || '1st'} (1st)`;
+        document.getElementById('sumInnings1Score').textContent = `${s1.runs}/${s1.wickets}`;
+        document.getElementById('sumInnings1Overs').textContent = `${formatOvers(s1.balls)} ov`;
+
+        document.getElementById('sumInnings2Team').textContent = `${matchData[secondBatRole]?.name || '2nd'} (2nd)`;
+        document.getElementById('sumInnings2Score').textContent = `${s2.runs}/${s2.wickets}`;
+        document.getElementById('sumInnings2Overs').textContent = `${formatOvers(s2.balls)} ov`;
+
+        const playAgainBtn = document.getElementById('playAgainBtn');
+        const waitRematch = document.getElementById('waitingHostRematchText');
+        if (isHost) {
+          playAgainBtn.classList.remove('hidden');
+          waitRematch.classList.add('hidden');
+        } else {
+          playAgainBtn.classList.add('hidden');
+          waitRematch.classList.remove('hidden');
+        }
+
+        recordFinishedMatchStats();
+      }
+    }
+
+    function triggerBookAnimation(play) {
+      const leaf = document.getElementById('flippingLeaf');
+      leaf.classList.remove('hidden');
+      leaf.classList.remove('flipping-leaf');
+      void leaf.offsetWidth;
+      leaf.classList.add('flipping-leaf');
+      setTimeout(() => leaf.classList.add('hidden'), 460);
+
+      playPageFlipSound();
+
+      document.getElementById('leftPageNum').textContent = play.page - 1;
+      document.getElementById('rightPageNum').textContent = play.page;
+      document.getElementById('rightPageFooter').textContent = `Page ${play.page}`;
+
+      const badge = document.getElementById('outcomeBadge');
+      const sub = document.getElementById('outcomeSubtext');
+      badge.classList.remove('animate-pop');
+      void badge.offsetWidth;
+      badge.classList.add('animate-pop');
+
+      if (play.isOut) {
+        badge.textContent = 'OUT!';
+        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-rose-100 text-rose-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
+        sub.textContent = `Page ${play.page} ends in 0 — Wicket!`;
+        playOutSound();
+      } else if (play.runs === 8) {
+        badge.textContent = '8 RUNS!';
+        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-amber-100 text-amber-800 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
+        sub.textContent = `Page ${play.page} ends in 8 — Mega Hit!`;
+        playBoundarySound();
+      } else if (play.runs === 6) {
+        badge.textContent = 'SIX! +6';
+        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-indigo-100 text-indigo-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
+        sub.textContent = `Page ${play.page} — Maximum!`;
+        playBoundarySound();
+      } else if (play.runs === 4) {
+        badge.textContent = 'FOUR! +4';
+        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-emerald-100 text-emerald-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
+        sub.textContent = `Page ${play.page} — Boundary!`;
+        playBoundarySound();
+      } else {
+        badge.textContent = `+2 RUNS`;
+        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-stone-100 text-stone-800 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
+        sub.textContent = `Page ${play.page} — Good running!`;
+      }
+    }
+
+    function recordFinishedMatchStats() {
+      if (statsRecordedForCurrentMatch || !currentUser || !matchData) return;
+      statsRecordedForCurrentMatch = true;
+
+      const s = currentUser.stats;
+      const firstBatRole = matchData.bowlingRole;
+      const secondBatRole = matchData.battingRole;
+      const myInnings = myRole === firstBatRole ? matchData.scores[1] : matchData.scores[2];
+      const oppInnings = myRole === firstBatRole ? matchData.scores[2] : matchData.scores[1];
+      const oppRole = myRole === 'host' ? 'guest' : 'host';
+      const oppName = matchData[oppRole]?.name || 'Opponent';
+
+      s.matches += 1;
+      let res = 'TIE';
+      if (matchData.winnerRole === myRole) {
+        s.wins += 1;
+        res = 'WIN';
+      } else if (matchData.winnerRole !== 'tie') {
+        s.losses += 1;
+        res = 'LOSS';
+      } else {
+        s.ties += 1;
+      }
+
+      s.batRuns += myInnings.runs;
+      s.batBalls += myInnings.balls;
+      s.batOuts += myInnings.wickets;
+      if (myInnings.runs > s.highScore) s.highScore = myInnings.runs;
+
+      s.bowlWickets += oppInnings.wickets;
+      s.bowlBalls += oppInnings.balls;
+      s.bowlRuns += oppInnings.runs;
+
+      myInnings.history.forEach(item => {
+        const key = item === 'W' ? '0' : item;
+        if (s.outcomes[key] !== undefined) s.outcomes[key] += 1;
+      });
+
+      s.history.unshift({
+        opponent: oppName,
+        result: res,
+        summary: `${myInnings.runs}/${myInnings.wickets} vs ${oppInnings.runs}/${oppInnings.wickets}`,
+        date: new Date().toLocaleDateString()
+      });
+      if (s.history.length > 25) s.history.pop();
+
+      persistCurrentUserStats();
+
+      // Sync updated profile to opponent
+      sendPeerMessage({
+        type: 'PROFILE_SYNC',
+        profile: {
+          username: currentUser.username,
+          avatar: currentUser.avatar,
+          club: currentUser.club,
+          stats: currentUser.stats
+        }
+      });
+    }
+
+    // ==========================================
+    // 4. UTILITIES, CLIPBOARD & SOUND EFFECTS
+    // ==========================================
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    function copyRoomCode() {
+      if (!currentRoomCode) return;
+      copyTextFallback(currentRoomCode);
+      showToast(`Copied code: ${currentRoomCode}`, 'success');
+    }
+
+    function copyInviteLink() {
+      if (!currentRoomCode) return;
+      const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
+      copyTextFallback(url);
+      showToast('Invite link copied!', 'success');
+    }
+
+    function checkInviteUrlParam() {
+      const params = new URLSearchParams(window.location.search);
+      const room = params.get('room');
+      if (room) {
+        document.getElementById('joinCodeInput').value = room.toUpperCase();
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      let colors = 'bg-stone-900 text-white';
+      if (type === 'success') colors = 'bg-emerald-600 text-white';
+      else if (type === 'error') colors = 'bg-rose-600 text-white';
+      else if (type === 'reaction') colors = 'bg-amber-600 text-white font-bold';
+
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm ${colors} animate-pop`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundToggleBtn').textContent = soundEnabled ? '🔊 Sound On' : '🔇 Muted';
+    }
+
+    function getAudioCtx() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = 'sine', gainVal = 0.08) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    function playPageFlipSound() { playTone(320, 0.08, 'triangle', 0.05); }
+    function playBoundarySound() {
+      playTone(523, 0.12, 'sine', 0.08);
+      setTimeout(() => playTone(659, 0.16, 'sine', 0.08), 90);
+    }
+    function playOutSound() {
+      playTone(220, 0.18, 'sawtooth', 0.07);
+      setTimeout(() => playTone(150, 0.25, 'sawtooth', 0.07), 120);
+    }
+    function playReactionSound() { playTone(784, 0.1, 'sine', 0.05); }
+
+    // Auto-restore saved session on page load
+    window.onload = function () {
+      const savedKey = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (savedKey) {
+        const users = getUsersMap();
+        if (users[savedKey]) {
+          loginSuccess(users[savedKey]);
+          return;
+        }
+      }
+      checkInviteUrlParam();
+    };
+  </script>
+</body>
+</html>

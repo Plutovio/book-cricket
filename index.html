@@ -635,6 +635,62 @@
       };
     }
 
+    // Ensure all numeric stats are valid finite numbers and recover totals if corrupted to null
+    function normalizeStats(rawStats) {
+      const base = createEmptyStats();
+      const raw = rawStats || {};
+      const num = (v) => (typeof v === 'number' && Number.isFinite(v)) ? v : (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
+
+      const outcomes = {
+        '2': num(raw.outcomes?.['2']),
+        '4': num(raw.outcomes?.['4']),
+        '6': num(raw.outcomes?.['6']),
+        '8': num(raw.outcomes?.['8']),
+        '0': num(raw.outcomes?.['0'])
+      };
+      const history = Array.isArray(raw.history) ? raw.history : [];
+
+      const stats = {
+        matches: num(raw.matches),
+        wins: num(raw.wins),
+        losses: num(raw.losses),
+        ties: num(raw.ties),
+        batRuns: num(raw.batRuns),
+        batBalls: num(raw.batBalls),
+        batOuts: num(raw.batOuts),
+        highScore: num(raw.highScore),
+        bowlWickets: num(raw.bowlWickets),
+        bowlBalls: num(raw.bowlBalls),
+        bowlRuns: num(raw.bowlRuns),
+        outcomes,
+        history
+      };
+
+      // Recover batting totals from outcomes/history if previously corrupted to null
+      const outcomeRuns = (outcomes['2'] * 2) + (outcomes['4'] * 4) + (outcomes['6'] * 6) + (outcomes['8'] * 8);
+      const outcomeBalls = outcomes['2'] + outcomes['4'] + outcomes['6'] + outcomes['8'] + outcomes['0'];
+      if (raw.batRuns == null && outcomeRuns > 0) {
+        stats.batRuns = outcomeRuns;
+      }
+      if (raw.batBalls == null && outcomeBalls > 0) {
+        stats.batBalls = outcomeBalls;
+      }
+      if (raw.batOuts == null && outcomes['0'] > 0) {
+        stats.batOuts = outcomes['0'];
+      }
+      if (stats.highScore === 0 && history.length > 0) {
+        history.forEach(item => {
+          const m = String(item.summary || '').match(/(\d+)\s*\/\s*(\d+)/);
+          if (m) {
+            const runs = parseInt(m[1], 10);
+            if (runs > stats.highScore) stats.highScore = runs;
+          }
+        });
+      }
+
+      return stats;
+    }
+
     async function hashPassword(password) {
       const encoder = new TextEncoder();
       const data = encoder.encode(password);
@@ -747,14 +803,10 @@
     }
 
     function loginSuccess(user) {
-      user.stats = {
-        ...createEmptyStats(),
-        ...(user.stats || {}),
-        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(user.stats?.outcomes || {}) },
-        history: Array.isArray(user.stats?.history) ? user.stats.history : []
-      };
+      user.stats = normalizeStats(user.stats);
       currentUser = user;
       if (!user.isGuest) {
+        persistCurrentUserStats();
         localStorage.setItem(SESSION_STORAGE_KEY, user.username.toLowerCase());
       }
 
@@ -846,12 +898,7 @@
       }
 
       if (!profile) return;
-      const s = {
-        ...createEmptyStats(),
-        ...(profile.stats || {}),
-        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(profile.stats?.outcomes || {}) },
-        history: Array.isArray(profile.stats?.history) ? profile.stats.history : []
-      };
+      const s = normalizeStats(profile.stats);
 
       document.getElementById('statsAvatar').textContent = profile.avatar || '🏏';
       document.getElementById('statsPlayerName').textContent = profile.username;
@@ -945,12 +992,7 @@
         try {
           const imported = JSON.parse(e.target.result);
           if (!imported.stats) throw new Error('Invalid stats file');
-          currentUser.stats = {
-            ...createEmptyStats(),
-            ...imported.stats,
-            outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(imported.stats.outcomes || {}) },
-            history: Array.isArray(imported.stats.history) ? imported.stats.history : []
-          };
+          currentUser.stats = normalizeStats(imported.stats);
           persistCurrentUserStats();
           renderStatsDashboard();
           showToast('Stats imported successfully!', 'success');
@@ -965,6 +1007,7 @@
       if (!currentUser || !matchData || statsRecordedForCurrentMatch) return;
       statsRecordedForCurrentMatch = true;
 
+      currentUser.stats = normalizeStats(currentUser.stats);
       const s = currentUser.stats;
       s.matches += 1;
 
@@ -985,10 +1028,14 @@
       const myBowlInnings = firstBatRole === myRole ? matchData.scores[2] : matchData.scores[1];
 
       if (myBatInnings) {
-        s.batRuns += myBatInnings.runs;
-        s.batBalls += myBatInnings.balls;
-        s.batOuts += myBatInnings.wickets;
-        if (myBatInnings.runs > s.highScore) s.highScore = myBatInnings.runs;
+        const batRuns = Number(myBatInnings.runs) || 0;
+        const batBalls = Number(myBatInnings.balls) || 0;
+        const batWickets = Number(myBatInnings.wickets) || 0;
+
+        s.batRuns += batRuns;
+        s.batBalls += batBalls;
+        s.batOuts += batWickets;
+        if (batRuns > s.highScore) s.highScore = batRuns;
 
         (myBatInnings.history || []).forEach(ball => {
           const digit = String(ball.digit);
@@ -999,9 +1046,9 @@
       }
 
       if (myBowlInnings) {
-        s.bowlWickets += myBowlInnings.wickets;
-        s.bowlBalls += myBowlInnings.balls;
-        s.bowlRuns += myBowlInnings.runs;
+        s.bowlWickets += Number(myBowlInnings.wickets) || 0;
+        s.bowlBalls += Number(myBowlInnings.balls) || 0;
+        s.bowlRuns += Number(myBowlInnings.runs) || 0;
       }
 
       const oppName = myRole === 'host' ? (matchData.guest?.name || 'Guest') : (matchData.host?.name || 'Host');
@@ -1010,7 +1057,7 @@
         date: new Date().toLocaleDateString(),
         opponent: oppName,
         result: resLabel,
-        summary: `Scored ${myBatInnings?.runs || 0}/${myBatInnings?.wickets || 0}`
+        summary: `Scored ${Number(myBatInnings?.runs) || 0}/${Number(myBatInnings?.wickets) || 0}`
       });
       if (s.history.length > 30) s.history.pop();
 

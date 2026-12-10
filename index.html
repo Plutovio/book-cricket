@@ -428,7 +428,7 @@
             📖 Flip Page
           </button>
 
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex items-center justify-center gap-2 flex-wrap">
             <button onclick="sendReaction('🙌 Howzat!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">🙌 Howzat!</button>
             <button onclick="sendReaction('🔥 Sixer!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">🔥 Sixer!</button>
             <button onclick="sendReaction('💥 Clean Bowled!')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 shadow-sm transition">💥 Bowled!</button>
@@ -747,12 +747,17 @@
     }
 
     function loginSuccess(user) {
+      user.stats = {
+        ...createEmptyStats(),
+        ...(user.stats || {}),
+        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(user.stats?.outcomes || {}) },
+        history: Array.isArray(user.stats?.history) ? user.stats.history : []
+      };
       currentUser = user;
       if (!user.isGuest) {
         localStorage.setItem(SESSION_STORAGE_KEY, user.username.toLowerCase());
-      } else {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
       }
+
       document.getElementById('authScreen').classList.add('hidden');
       document.getElementById('topNav').classList.remove('hidden');
       document.getElementById('navUserAvatar').textContent = user.avatar || '🏏';
@@ -771,6 +776,7 @@
       document.getElementById('playView').classList.add('hidden');
       document.getElementById('statsScreen').classList.add('hidden');
       document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('authPassword').value = '';
       showToast('Logged out.', 'info');
     }
 
@@ -778,8 +784,10 @@
       if (!currentUser || currentUser.isGuest) return;
       const users = getUsersMap();
       const key = currentUser.username.toLowerCase();
-      users[key] = currentUser;
-      saveUsersMap(users);
+      if (users[key]) {
+        users[key].stats = currentUser.stats;
+        saveUsersMap(users);
+      }
     }
 
     function switchMainView(view) {
@@ -805,22 +813,23 @@
 
     function populateStatsSelector() {
       const select = document.getElementById('statsProfileSelect');
-      const prevVal = select.value;
+      const currentVal = select.value;
       select.innerHTML = `<option value="me">My Stats (${currentUser?.username || 'Me'})</option>`;
 
-      if (liveOpponentProfile) {
-        select.innerHTML += `<option value="live">Live Opponent (${liveOpponentProfile.username})</option>`;
+      if (liveOpponentProfile && liveOpponentProfile.username) {
+        select.innerHTML += `<option value="live_opp">Live Opponent: ${liveOpponentProfile.username}</option>`;
       }
 
       const opponents = getOpponentsMap();
       Object.keys(opponents).forEach(key => {
-        if (!liveOpponentProfile || key !== liveOpponentProfile.username.toLowerCase()) {
-          select.innerHTML += `<option value="opp:${key}">${opponents[key].username}</option>`;
+        const opp = opponents[key];
+        if (!liveOpponentProfile || opp.username.toLowerCase() !== liveOpponentProfile.username.toLowerCase()) {
+          select.innerHTML += `<option value="opp_${key}">${opp.username}</option>`;
         }
       });
 
-      if ([...select.options].some(o => o.value === prevVal)) {
-        select.value = prevVal;
+      if (Array.from(select.options).some(o => o.value === currentVal)) {
+        select.value = currentVal;
       }
     }
 
@@ -828,15 +837,21 @@
       const selectVal = document.getElementById('statsProfileSelect').value;
       let profile = currentUser;
 
-      if (selectVal === 'live' && liveOpponentProfile) {
+      if (selectVal === 'live_opp' && liveOpponentProfile) {
         profile = liveOpponentProfile;
-      } else if (selectVal.startsWith('opp:')) {
-        const key = selectVal.slice(4);
-        profile = getOpponentsMap()[key] || currentUser;
+      } else if (selectVal.startsWith('opp_')) {
+        const key = selectVal.replace('opp_', '');
+        const opponents = getOpponentsMap();
+        if (opponents[key]) profile = opponents[key];
       }
 
       if (!profile) return;
-      const s = profile.stats || createEmptyStats();
+      const s = {
+        ...createEmptyStats(),
+        ...(profile.stats || {}),
+        outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(profile.stats?.outcomes || {}) },
+        history: Array.isArray(profile.stats?.history) ? profile.stats.history : []
+      };
 
       document.getElementById('statsAvatar').textContent = profile.avatar || '🏏';
       document.getElementById('statsPlayerName').textContent = profile.username;
@@ -852,57 +867,58 @@
       document.getElementById('statBatRuns').textContent = s.batRuns;
       document.getElementById('statHighScore').textContent = s.highScore;
       const sr = s.batBalls > 0 ? ((s.batRuns / s.batBalls) * 100).toFixed(1) : '0.0';
+      const avg = s.batOuts > 0 ? (s.batRuns / s.batOuts).toFixed(1) : (s.batRuns > 0 ? s.batRuns.toFixed(1) : '0.0');
       document.getElementById('statStrikeRate').textContent = sr;
-      const avg = s.batOuts > 0 ? (s.batRuns / s.batOuts).toFixed(1) : s.batRuns.toFixed(1);
       document.getElementById('statBatAvg').textContent = avg;
 
       document.getElementById('statBowlWickets').textContent = s.bowlWickets;
       document.getElementById('statBowlBalls').textContent = s.bowlBalls;
       document.getElementById('statBowlRuns').textContent = s.bowlRuns;
-      const econ = s.bowlBalls > 0 ? (s.bowlRuns / (s.bowlBalls / 6)).toFixed(2) : '0.00';
+      const econ = s.bowlBalls > 0 ? ((s.bowlRuns / s.bowlBalls) * 6).toFixed(2) : '0.00';
       document.getElementById('statEconomy').textContent = econ;
 
-      // Outcome Breakdown Bars
-      const outcomes = s.outcomes || { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0 };
-      const totalOutcomes = Object.values(outcomes).reduce((a, b) => a + b, 0) || 1;
-      const labels = [
-        { key: '2', label: 'Page ..2 (2 Runs)', color: 'bg-stone-500' },
-        { key: '4', label: 'Page ..4 (4 Runs)', color: 'bg-emerald-500' },
-        { key: '6', label: 'Page ..6 (6 Runs)', color: 'bg-indigo-500' },
+      // Page Outcome Breakdown
+      const totalOutcomes = Object.values(s.outcomes).reduce((a, b) => a + b, 0) || 1;
+      const barConfigs = [
+        { key: '2', label: 'Page ..2 (2 Runs)', color: 'bg-stone-600' },
+        { key: '4', label: 'Page ..4 (4 Runs)', color: 'bg-emerald-600' },
+        { key: '6', label: 'Page ..6 (6 Runs)', color: 'bg-indigo-600' },
         { key: '8', label: 'Page ..8 (8 Runs)', color: 'bg-amber-500' },
-        { key: '0', label: 'Page ..0 (OUT)', color: 'bg-rose-500' }
+        { key: '0', label: 'Page ..0 (OUT)', color: 'bg-rose-600' }
       ];
 
-      document.getElementById('outcomeBreakdownBars').innerHTML = labels.map(item => {
-        const count = outcomes[item.key] || 0;
+      document.getElementById('outcomeBreakdownBars').innerHTML = barConfigs.map(cfg => {
+        const count = s.outcomes[cfg.key] || 0;
         const pct = Math.round((count / totalOutcomes) * 100);
         return `
           <div>
             <div class="flex justify-between text-xs font-semibold text-stone-700 mb-1">
-              <span>${item.label}</span>
+              <span>${cfg.label}</span>
               <span>${count} (${pct}%)</span>
             </div>
             <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden">
-              <div class="${item.color} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+              <div class="h-full ${cfg.color} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
             </div>
           </div>
         `;
       }).join('');
 
-      // Match History
+      // Recent Match History
       const historyEl = document.getElementById('matchHistoryList');
-      if (!s.history || s.history.length === 0) {
-        historyEl.innerHTML = '<p class="text-stone-400 text-xs italic">No matches played yet.</p>';
+      if (s.history.length === 0) {
+        historyEl.innerHTML = `<p class="text-stone-400 text-xs italic">No matches played yet.</p>`;
       } else {
-        historyEl.innerHTML = s.history.slice(0, 10).map(m => {
-          const badgeColor = m.result === 'WIN' ? 'bg-emerald-100 text-emerald-800' : m.result === 'LOSS' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800';
+        historyEl.innerHTML = s.history.slice(0, 10).map(item => {
+          const badgeColor = item.result === 'WIN' ? 'bg-emerald-100 text-emerald-800' :
+                             item.result === 'LOSS' ? 'bg-rose-100 text-rose-800' :
+                             'bg-amber-100 text-amber-800';
           return `
-            <div class="flex items-center justify-between p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <div class="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200/70">
               <div>
-                <div class="font-bold text-stone-800 text-xs sm:text-sm">vs ${m.opponent}</div>
-                <div class="text-[11px] text-stone-500">${m.summary} • ${m.date}</div>
+                <div class="font-bold text-stone-800">vs ${escapeHtml(item.opponent)}</div>
+                <div class="text-xs text-stone-500">${escapeHtml(item.date)} • ${escapeHtml(item.summary)}</div>
               </div>
-              <span class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${badgeColor}">${m.result}</span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${badgeColor}">${item.result}</span>
             </div>
           `;
         }).join('');
@@ -915,30 +931,103 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `book_cricket_${currentUser.username}.json`;
+      a.download = `${currentUser.username}_book_cricket_stats.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Profile JSON exported!', 'success');
+      showToast('Stats exported as JSON!', 'success');
     }
 
     function importStatsJson(event) {
       const file = event.target.files[0];
-      if (!file) return;
+      if (!file || !currentUser) return;
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const imported = JSON.parse(e.target.result);
-          if (!imported.username || !imported.stats) throw new Error('Invalid profile file');
-          currentUser.stats = imported.stats;
+          if (!imported.stats) throw new Error('Invalid stats file');
+          currentUser.stats = {
+            ...createEmptyStats(),
+            ...imported.stats,
+            outcomes: { '2': 0, '4': 0, '6': 0, '8': 0, '0': 0, ...(imported.stats.outcomes || {}) },
+            history: Array.isArray(imported.stats.history) ? imported.stats.history : []
+          };
           persistCurrentUserStats();
           renderStatsDashboard();
           showToast('Stats imported successfully!', 'success');
         } catch (err) {
-          showToast('Invalid JSON profile file.', 'error');
+          showToast('Invalid JSON stats file.', 'error');
         }
       };
       reader.readAsText(file);
-      event.target.value = '';
+    }
+
+    function recordMatchStats() {
+      if (!currentUser || !matchData || statsRecordedForCurrentMatch) return;
+      statsRecordedForCurrentMatch = true;
+
+      const s = currentUser.stats;
+      s.matches += 1;
+
+      if (matchData.winnerRole === 'tie') {
+        s.ties += 1;
+      } else if (matchData.winnerRole === myRole) {
+        s.wins += 1;
+      } else {
+        s.losses += 1;
+      }
+
+      // Determine which innings I batted and which I bowled
+      const firstBatRole = matchData.toss.winnerRole === 'host'
+        ? (matchData.toss.decision === 'bat' ? 'host' : 'guest')
+        : (matchData.toss.decision === 'bat' ? 'guest' : 'host');
+
+      const myBatInnings = firstBatRole === myRole ? matchData.scores[1] : matchData.scores[2];
+      const myBowlInnings = firstBatRole === myRole ? matchData.scores[2] : matchData.scores[1];
+
+      if (myBatInnings) {
+        s.batRuns += myBatInnings.runs;
+        s.batBalls += myBatInnings.balls;
+        s.batOuts += myBatInnings.wickets;
+        if (myBatInnings.runs > s.highScore) s.highScore = myBatInnings.runs;
+
+        (myBatInnings.history || []).forEach(ball => {
+          const digit = String(ball.digit);
+          if (s.outcomes[digit] !== undefined) {
+            s.outcomes[digit] += 1;
+          }
+        });
+      }
+
+      if (myBowlInnings) {
+        s.bowlWickets += myBowlInnings.wickets;
+        s.bowlBalls += myBowlInnings.balls;
+        s.bowlRuns += myBowlInnings.runs;
+      }
+
+      const oppName = myRole === 'host' ? (matchData.guest?.name || 'Guest') : (matchData.host?.name || 'Host');
+      const resLabel = matchData.winnerRole === 'tie' ? 'TIE' : (matchData.winnerRole === myRole ? 'WIN' : 'LOSS');
+      s.history.unshift({
+        date: new Date().toLocaleDateString(),
+        opponent: oppName,
+        result: resLabel,
+        summary: `Scored ${myBatInnings?.runs || 0}/${myBatInnings?.wickets || 0}`
+      });
+      if (s.history.length > 30) s.history.pop();
+
+      persistCurrentUserStats();
+
+      // Sync updated profile to opponent
+      if (conn && conn.open) {
+        conn.send({
+          type: 'PROFILE_SYNC',
+          profile: {
+            username: currentUser.username,
+            avatar: currentUser.avatar,
+            club: currentUser.club,
+            stats: currentUser.stats
+          }
+        });
+      }
     }
 
     // ==========================================
@@ -951,7 +1040,6 @@
     let currentRoomCode = null;
     let matchData = null;
     let connectTimeoutId = null;
-
     let lastPlayIdSeen = 0;
     let soundEnabled = true;
     let audioCtx = null;
@@ -1070,22 +1158,15 @@
       return `BC-${code}`;
     }
 
-    function showSubScreen(screenId) {
-      ['homeScreen', 'lobbyScreen', 'tossScreen', 'gameScreen', 'inningsBreakScreen', 'summaryScreen'].forEach(id => {
-        document.getElementById(id).classList.add('hidden');
-      });
-      document.getElementById(screenId).classList.remove('hidden');
-    }
-
     function setConnectionStatus(state, text, role) {
       const bar = document.getElementById('connectionBar');
       const dot = document.getElementById('statusDot');
-      const txt = document.getElementById('statusText');
-      const badge = document.getElementById('roleBadge');
+      const statusText = document.getElementById('statusText');
+      const roleBadge = document.getElementById('roleBadge');
 
       bar.classList.remove('hidden');
-      txt.textContent = text;
-      badge.textContent = role || 'PLAYER';
+      statusText.textContent = text;
+      if (role) roleBadge.textContent = role;
 
       if (state === 'connected') {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
@@ -1096,6 +1177,14 @@
       }
     }
 
+    function showSubScreen(screenId) {
+      ['homeScreen', 'lobbyScreen', 'tossScreen', 'gameScreen', 'inningsBreakScreen', 'summaryScreen'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    // Create Room (Host)
     function createRoom() {
       const name = document.getElementById('playerNameInput').value.trim() || 'Player 1';
       const wickets = parseInt(document.getElementById('wicketsSelect').value, 10);
@@ -1130,7 +1219,6 @@
             winnerRole: null,
             resultText: ''
           };
-
           setConnectionStatus('connecting', `Waiting for friend to join ${currentRoomCode}...`, 'HOST');
           renderMatchState();
           showToast(`Room ${currentRoomCode} created!`, 'success');
@@ -1140,7 +1228,6 @@
             conn = createRelayConnection();
             setConnectionStatus('connected', `Connected to ${currentRoomCode}`, 'HOST');
             showToast('Opponent joined!', 'success');
-
             const myProfile = {
               username: currentUser ? currentUser.username : name,
               avatar: currentUser ? currentUser.avatar : '🏏',
@@ -1154,6 +1241,7 @@
       );
     }
 
+    // Join Room (Guest)
     function joinRoom() {
       const name = document.getElementById('playerNameInput').value.trim() || 'Player 2';
       let code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
@@ -1174,7 +1262,6 @@
         () => {
           conn = createRelayConnection();
           setConnectionStatus('connecting', `Waiting for host in ${code}...`, 'GUEST');
-
           const myProfile = {
             username: currentUser ? currentUser.username : name,
             avatar: currentUser ? currentUser.avatar : '🏏',
@@ -1204,9 +1291,12 @@
     }
 
     function leaveMatch(silent = false) {
-      if (connectTimeoutId) clearTimeout(connectTimeoutId);
+      if (connectTimeoutId) {
+        clearTimeout(connectTimeoutId);
+        connectTimeoutId = null;
+      }
       if (conn) {
-        try { conn.close(); } catch (e) {}
+        conn.close();
         conn = null;
       }
       if (mqttClient) {
@@ -1221,15 +1311,9 @@
       if (!silent) showToast('Left the match.', 'info');
     }
 
-    function sendPeerMessage(msg) {
-      if (conn && conn.open) {
-        conn.send(msg);
-      }
-    }
-
-    function broadcastState() {
-      if (isHost && matchData) {
-        sendPeerMessage({ type: 'STATE_SYNC', state: matchData });
+    function syncStateToGuest() {
+      if (isHost && conn && conn.open && matchData) {
+        conn.send({ type: 'STATE_SYNC', state: matchData });
       }
     }
 
@@ -1239,15 +1323,20 @@
       if (data.type === 'PROFILE_SYNC' && data.profile) {
         liveOpponentProfile = data.profile;
         saveOpponentProfile(data.profile);
+        if (!document.getElementById('statsScreen').classList.contains('hidden')) {
+          populateStatsSelector();
+          renderStatsDashboard();
+        }
         return;
       }
 
       if (data.type === 'REACTION') {
-        showToast(`${data.sender}: ${data.text}`, 'reaction');
-        playReactionSound();
+        playSound('reaction');
+        showToast(`${escapeHtml(data.senderName)}: ${escapeHtml(data.text)}`, 'reaction');
         return;
       }
 
+      // Host-only handlers
       if (isHost) {
         if (data.type === 'JOIN_HELLO') {
           if (data.profile) {
@@ -1256,72 +1345,149 @@
           }
           matchData.guest = { name: data.name || 'Player 2' };
           matchData.status = 'toss';
-          broadcastState();
+          matchData.toss = {
+            caller: Math.random() < 0.5 ? 'host' : 'guest',
+            call: null,
+            result: null,
+            winnerRole: null,
+            decision: null
+          };
+          syncStateToGuest();
           renderMatchState();
-        } else if (data.type === 'ACTION_FLIP_PAGE') {
-          if (matchData.status === 'playing' && matchData.battingRole === 'guest') {
-            processBookFlip();
-          }
-        } else if (data.type === 'ACTION_TOSS_DECISION') {
-          if (matchData.status === 'toss' && matchData.toss.winnerRole === 'guest') {
-            applyTossDecision(data.decision);
-          }
+        } else if (data.type === 'TOSS_CALL') {
+          processTossCall(data.call);
+        } else if (data.type === 'TOSS_DECISION') {
+          processTossDecision(data.decision);
+        } else if (data.type === 'FLIP_PAGE') {
+          processBookFlip();
         }
       } else {
-        if (data.type === 'STATE_SYNC') {
+        // Guest-only state sync
+        if (data.type === 'STATE_SYNC' && data.state) {
           matchData = data.state;
           renderMatchState();
         }
       }
     }
 
-    // Toss Logic
+    // ==========================================
+    // 3. GAMEPLAY & RENDERING
+    // ==========================================
+    function renderMatchState() {
+      if (!matchData) return;
+
+      if (matchData.status !== 'finished') {
+        statsRecordedForCurrentMatch = false;
+      }
+
+      if (matchData.status === 'lobby') {
+        showSubScreen('lobbyScreen');
+        document.getElementById('lobbyRoomCode').textContent = matchData.roomCode;
+        const oversTxt = matchData.config.overs === 0 ? 'Unlimited Overs' : `${matchData.config.overs} Overs`;
+        document.getElementById('lobbyMatchInfo').textContent = `${matchData.config.wickets} Wickets • ${oversTxt}`;
+      } else if (matchData.status === 'toss') {
+        showSubScreen('tossScreen');
+        renderTossScreen();
+      } else if (matchData.status === 'playing') {
+        showSubScreen('gameScreen');
+        renderGameScreen();
+      } else if (matchData.status === 'innings_break') {
+        showSubScreen('inningsBreakScreen');
+        renderInningsBreakScreen();
+      } else if (matchData.status === 'finished') {
+        showSubScreen('summaryScreen');
+        renderSummaryScreen();
+        recordMatchStats();
+      }
+    }
+
+    // Coin Toss
+    function renderTossScreen() {
+      const toss = matchData.toss;
+      const callerName = toss.caller === 'host' ? matchData.host.name : (matchData.guest?.name || 'Guest');
+      const callControls = document.getElementById('tossCallControls');
+      const decisionControls = document.getElementById('tossDecisionControls');
+      const subtitle = document.getElementById('tossSubtitle');
+
+      callControls.classList.add('hidden');
+      decisionControls.classList.add('hidden');
+
+      if (!toss.result) {
+        if (toss.caller === myRole) {
+          subtitle.textContent = 'Your turn to call the coin toss!';
+          callControls.classList.remove('hidden');
+        } else {
+          subtitle.textContent = `Waiting for ${callerName} to call Heads or Tails...`;
+        }
+      } else if (!toss.decision) {
+        const winnerName = toss.winnerRole === 'host' ? matchData.host.name : matchData.guest.name;
+        if (toss.winnerRole === myRole) {
+          subtitle.textContent = `It's ${toss.result}! You won the toss. Choose to Bat or Bowl:`;
+          decisionControls.classList.remove('hidden');
+        } else {
+          subtitle.textContent = `It's ${toss.result}! ${winnerName} won the toss and is choosing...`;
+        }
+      }
+    }
+
     function makeTossCall(call) {
-      if (!isHost || matchData.toss.call) return;
-      matchData.toss.call = call;
+      if (isHost) {
+        processTossCall(call);
+      } else if (conn && conn.open) {
+        conn.send({ type: 'TOSS_CALL', call });
+      }
+    }
+
+    function processTossCall(call) {
       const result = Math.random() < 0.5 ? 'Heads' : 'Tails';
+      const callerWon = call === result;
+      const winnerRole = callerWon ? matchData.toss.caller : (matchData.toss.caller === 'host' ? 'guest' : 'host');
+
+      matchData.toss.call = call;
       matchData.toss.result = result;
-      matchData.toss.winnerRole = call === result ? 'host' : 'guest';
+      matchData.toss.winnerRole = winnerRole;
 
-      const coin = document.getElementById('tossCoin');
-      coin.classList.remove('coin-spinning');
-      void coin.offsetWidth;
-      coin.classList.add('coin-spinning');
+      const coinEl = document.getElementById('tossCoin');
+      coinEl.classList.remove('coin-spinning');
+      void coinEl.offsetWidth;
+      coinEl.classList.add('coin-spinning');
+      coinEl.textContent = result === 'Heads' ? '👑' : '🪙';
 
-      broadcastState();
+      syncStateToGuest();
       renderMatchState();
     }
 
     function makeTossDecision(decision) {
-      if (myRole !== matchData.toss.winnerRole) return;
       if (isHost) {
-        applyTossDecision(decision);
-      } else {
-        sendPeerMessage({ type: 'ACTION_TOSS_DECISION', decision });
+        processTossDecision(decision);
+      } else if (conn && conn.open) {
+        conn.send({ type: 'TOSS_DECISION', decision });
       }
     }
 
-    function applyTossDecision(decision) {
+    function processTossDecision(decision) {
       matchData.toss.decision = decision;
-      const winner = matchData.toss.winnerRole;
-      const loser = winner === 'host' ? 'guest' : 'host';
-      matchData.battingRole = decision === 'bat' ? winner : loser;
-      matchData.bowlingRole = decision === 'bat' ? loser : winner;
-      matchData.status = 'playing';
+      const winnerRole = matchData.toss.winnerRole;
+      const loserRole = winnerRole === 'host' ? 'guest' : 'host';
+
+      matchData.battingRole = decision === 'bat' ? winnerRole : loserRole;
+      matchData.bowlingRole = decision === 'bat' ? loserRole : winnerRole;
       matchData.innings = 1;
-      broadcastState();
+      matchData.status = 'playing';
+
+      syncStateToGuest();
       renderMatchState();
     }
 
-    // Gameplay Logic (Host authoritative)
+    // Book Flipping & Scoring
     function flipBookPage() {
       if (!matchData || matchData.status !== 'playing') return;
-      if (myRole !== matchData.battingRole) return;
+      if (matchData.battingRole !== myRole) return;
 
       if (isHost) {
         processBookFlip();
-      } else {
-        sendPeerMessage({ type: 'ACTION_FLIP_PAGE' });
+      } else if (conn && conn.open) {
+        conn.send({ type: 'FLIP_PAGE' });
       }
     }
 
@@ -1329,278 +1495,147 @@
       const inn = matchData.innings;
       const scoreObj = matchData.scores[inn];
 
-      // Random even page between 2 and 298
-      const evenPage = (Math.floor(Math.random() * 149) + 1) * 2;
-      const lastDigit = evenPage % 10;
+      // Generate random even page between 2 and 498
+      const evenPage = (Math.floor(Math.random() * 249) + 1) * 2;
+      const digit = evenPage % 10;
 
       let runs = 0;
       let isOut = false;
 
-      if (lastDigit === 0) {
+      if (digit === 0) {
         isOut = true;
-      } else {
-        runs = lastDigit; // 2->2, 4->4, 6->6, 8->8
+      } else if (digit === 2) {
+        runs = 2;
+      } else if (digit === 4) {
+        runs = 4;
+      } else if (digit === 6) {
+        runs = 6;
+      } else if (digit === 8) {
+        runs = 8;
       }
 
       scoreObj.balls += 1;
       if (isOut) {
         scoreObj.wickets += 1;
-        scoreObj.history.push('W');
       } else {
         scoreObj.runs += runs;
-        scoreObj.history.push(String(runs));
       }
 
-      matchData.lastPlay = {
-        id: Date.now(),
+      const playEvent = {
+        id: Date.now() + Math.random(),
         page: evenPage,
+        digit,
         runs,
-        isOut
+        isOut,
+        ballNum: scoreObj.balls
       };
+      scoreObj.history.push(playEvent);
+      matchData.lastPlay = playEvent;
 
-      // Check innings end
+      // Check innings end conditions
       const maxWickets = matchData.config.wickets;
       const maxBalls = matchData.config.overs > 0 ? matchData.config.overs * 6 : Infinity;
-      const target = inn === 2 ? matchData.scores[1].runs + 1 : Infinity;
 
-      const targetChased = inn === 2 && scoreObj.runs >= target;
-      const allOut = scoreObj.wickets >= maxWickets;
-      const oversDone = scoreObj.balls >= maxBalls;
-
-      if (targetChased || allOut || oversDone) {
-        if (inn === 1) {
+      if (inn === 1) {
+        if (scoreObj.wickets >= maxWickets || scoreObj.balls >= maxBalls) {
           matchData.status = 'innings_break';
-        } else {
-          finalizeMatch();
         }
-      }
-
-      broadcastState();
-      renderMatchState();
-    }
-
-    function startSecondInnings() {
-      if (!isHost || matchData.status !== 'innings_break') return;
-      const prevBat = matchData.battingRole;
-      matchData.battingRole = matchData.bowlingRole;
-      matchData.bowlingRole = prevBat;
-      matchData.innings = 2;
-      matchData.status = 'playing';
-      broadcastState();
-      renderMatchState();
-    }
-
-    function finalizeMatch() {
-      matchData.status = 'finished';
-      const s1 = matchData.scores[1];
-      const s2 = matchData.scores[2];
-      const firstBatRole = matchData.bowlingRole; // In 2nd innings, bowlingRole batted 1st
-      const secondBatRole = matchData.battingRole;
-
-      const firstName = matchData[firstBatRole]?.name || 'Player 1';
-      const secondName = matchData[secondBatRole]?.name || 'Player 2';
-
-      if (s2.runs > s1.runs) {
-        matchData.winnerRole = secondBatRole;
-        const wktsLeft = matchData.config.wickets - s2.wickets;
-        matchData.resultText = `${secondName} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'}!`;
-      } else if (s1.runs > s2.runs) {
-        matchData.winnerRole = firstBatRole;
-        const margin = s1.runs - s2.runs;
-        matchData.resultText = `${firstName} won by ${margin} run${margin === 1 ? '' : 's'}!`;
       } else {
-        matchData.winnerRole = 'tie';
-        matchData.resultText = `Match Tied! (${s1.runs} - ${s2.runs})`;
+        const target = matchData.scores[1].runs + 1;
+        if (scoreObj.runs >= target) {
+          matchData.status = 'finished';
+          matchData.winnerRole = matchData.battingRole;
+          const wicketsLeft = maxWickets - scoreObj.wickets;
+          const winnerName = matchData.battingRole === 'host' ? matchData.host.name : matchData.guest.name;
+          matchData.resultText = `${winnerName} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}!`;
+        } else if (scoreObj.wickets >= maxWickets || scoreObj.balls >= maxBalls) {
+          matchData.status = 'finished';
+          if (scoreObj.runs === matchData.scores[1].runs) {
+            matchData.winnerRole = 'tie';
+            matchData.resultText = `Match Tied at ${scoreObj.runs} runs!`;
+          } else {
+            matchData.winnerRole = matchData.bowlingRole;
+            const runDiff = matchData.scores[1].runs - scoreObj.runs;
+            const winnerName = matchData.bowlingRole === 'host' ? matchData.host.name : matchData.guest.name;
+            matchData.resultText = `${winnerName} won by ${runDiff} run${runDiff === 1 ? '' : 's'}!`;
+          }
+        }
       }
-    }
 
-    function playAgain() {
-      if (!isHost) return;
-      statsRecordedForCurrentMatch = false;
-      matchData.status = 'toss';
-      matchData.toss = { caller: 'host', call: null, result: null, winnerRole: null, decision: null };
-      matchData.innings = 1;
-      matchData.battingRole = null;
-      matchData.bowlingRole = null;
-      matchData.scores = {
-        1: { runs: 0, wickets: 0, balls: 0, history: [] },
-        2: { runs: 0, wickets: 0, balls: 0, history: [] }
-      };
-      matchData.lastPlay = null;
-      matchData.winnerRole = null;
-      matchData.resultText = '';
-      broadcastState();
+      syncStateToGuest();
       renderMatchState();
     }
 
-    function sendReaction(text) {
-      const myName = matchData?.[myRole]?.name || currentUser?.username || 'Player';
-      showToast(`You: ${text}`, 'reaction');
-      playReactionSound();
-      sendPeerMessage({ type: 'REACTION', sender: myName, text });
-    }
+    function renderGameScreen() {
+      const inn = matchData.innings;
+      const scoreObj = matchData.scores[inn];
+      const batName = matchData.battingRole === 'host' ? matchData.host.name : matchData.guest.name;
+      const isMyTurn = matchData.battingRole === myRole;
 
-    // ==========================================
-    // 3. UI RENDERING & STATS RECORDING
-    // ==========================================
-    function formatOvers(balls) {
-      return `${Math.floor(balls / 6)}.${balls % 6}`;
-    }
+      document.getElementById('inningsBadge').textContent = inn === 1 ? '1st Innings' : '2nd Innings';
+      document.getElementById('battingTeamLabel').textContent = `${batName} Batting`;
+      document.getElementById('scoreRuns').textContent = scoreObj.runs;
+      document.getElementById('scoreWickets').textContent = scoreObj.wickets;
 
-    function renderMatchState() {
-      if (!matchData) return;
+      const ovWhole = Math.floor(scoreObj.balls / 6);
+      const ovRem = scoreObj.balls % 6;
+      document.getElementById('scoreOvers').textContent = `${ovWhole}.${ovRem}`;
+      document.getElementById('maxOversLabel').textContent = matchData.config.overs > 0 ? ` / ${matchData.config.overs}.0` : ' (Unlimited)';
 
-      if (matchData.status === 'lobby') {
-        showSubScreen('lobbyScreen');
-        document.getElementById('lobbyRoomCode').textContent = matchData.roomCode;
-        const ovLabel = matchData.config.overs === 0 ? 'Unlimited Overs' : `${matchData.config.overs} Overs`;
-        document.getElementById('lobbyMatchInfo').textContent = `${matchData.config.wickets} Wickets • ${ovLabel}`;
-        return;
+      // Target Box
+      const targetBox = document.getElementById('targetBox');
+      if (inn === 2) {
+        const target = matchData.scores[1].runs + 1;
+        const need = Math.max(0, target - scoreObj.runs);
+        targetBox.classList.remove('hidden');
+        document.getElementById('targetRuns').textContent = target;
+        document.getElementById('needRunsText').textContent = `Need ${need} run${need === 1 ? '' : 's'}`;
+      } else {
+        targetBox.classList.add('hidden');
       }
 
-      if (matchData.status === 'toss') {
-        showSubScreen('tossScreen');
-        const toss = matchData.toss;
-        const callCtrl = document.getElementById('tossCallControls');
-        const decCtrl = document.getElementById('tossDecisionControls');
-        const sub = document.getElementById('tossSubtitle');
+      // Flip Button State
+      const flipBtn = document.getElementById('flipPageBtn');
+      flipBtn.disabled = !isMyTurn;
+      flipBtn.textContent = isMyTurn ? '📖 Flip Page' : `⏳ ${batName} is batting...`;
 
-        callCtrl.classList.add('hidden');
-        decCtrl.classList.add('hidden');
-
-        if (!toss.call) {
-          document.getElementById('tossCoin').textContent = '🪙';
-          if (isHost) {
-            sub.textContent = 'Call Heads or Tails!';
-            callCtrl.classList.remove('hidden');
-          } else {
-            sub.textContent = `Waiting for ${matchData.host.name} to call the toss...`;
+      // Ball-by-Ball Strip
+      const strip = document.getElementById('ballHistoryStrip');
+      if (scoreObj.history.length === 0) {
+        strip.innerHTML = `<span class="text-xs text-stone-400 italic">No balls bowled yet</span>`;
+      } else {
+        strip.innerHTML = scoreObj.history.slice(-18).map(b => {
+          let cls = 'bg-stone-100 text-stone-800 border-stone-200';
+          let txt = b.runs;
+          if (b.isOut) {
+            cls = 'bg-rose-100 text-rose-700 border-rose-300 font-extrabold';
+            txt = 'W';
+          } else if (b.runs === 8) {
+            cls = 'bg-amber-100 text-amber-800 border-amber-300 font-extrabold';
+          } else if (b.runs === 6) {
+            cls = 'bg-indigo-100 text-indigo-700 border-indigo-300 font-bold';
+          } else if (b.runs === 4) {
+            cls = 'bg-emerald-100 text-emerald-700 border-emerald-300 font-bold';
           }
-        } else if (!toss.decision) {
-          document.getElementById('tossCoin').textContent = toss.result === 'Heads' ? '👑' : '🦅';
-          const winnerName = matchData[toss.winnerRole]?.name || 'Winner';
-          if (myRole === toss.winnerRole) {
-            sub.textContent = `It's ${toss.result}! You won the toss. Choose to Bat or Bowl:`;
-            decCtrl.classList.remove('hidden');
-          } else {
-            sub.textContent = `It's ${toss.result}! ${winnerName} won the toss and is choosing...`;
-          }
-        }
-        return;
+          return `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full border text-xs shrink-0 ${cls}">${txt}</span>`;
+        }).join('');
+        strip.scrollLeft = strip.scrollWidth;
       }
 
-      if (matchData.status === 'playing') {
-        showSubScreen('gameScreen');
-        const inn = matchData.innings;
-        const score = matchData.scores[inn];
-        const batName = matchData[matchData.battingRole]?.name || 'Batter';
-        const isMyTurn = myRole === matchData.battingRole;
-
-        document.getElementById('inningsBadge').textContent = inn === 1 ? '1st Innings' : '2nd Innings';
-        document.getElementById('battingTeamLabel').textContent = `${batName} Batting${isMyTurn ? ' (You)' : ''}`;
-        document.getElementById('scoreRuns').textContent = score.runs;
-        document.getElementById('scoreWickets').textContent = score.wickets;
-        document.getElementById('scoreOvers').textContent = formatOvers(score.balls);
-        document.getElementById('maxOversLabel').textContent = matchData.config.overs > 0 ? `/ ${matchData.config.overs}` : '(Unlimited)';
-
-        const targetBox = document.getElementById('targetBox');
-        if (inn === 2) {
-          targetBox.classList.remove('hidden');
-          const target = matchData.scores[1].runs + 1;
-          const needed = Math.max(0, target - score.runs);
-          document.getElementById('targetRuns').textContent = target;
-          document.getElementById('needRunsText').textContent = `Need ${needed} run${needed === 1 ? '' : 's'}`;
-        } else {
-          targetBox.classList.add('hidden');
-        }
-
-        // Ball History Strip
-        const strip = document.getElementById('ballHistoryStrip');
-        if (score.history.length === 0) {
-          strip.innerHTML = '<span class="text-xs text-stone-400 italic">No balls bowled yet</span>';
-        } else {
-          strip.innerHTML = score.history.slice(-14).map(b => {
-            let cls = 'bg-stone-100 text-stone-800';
-            if (b === 'W') cls = 'bg-rose-100 text-rose-700 border border-rose-300';
-            else if (b === '4') cls = 'bg-emerald-100 text-emerald-700 border border-emerald-300';
-            else if (b === '6') cls = 'bg-indigo-100 text-indigo-700 border border-indigo-300';
-            else if (b === '8') cls = 'bg-amber-100 text-amber-800 border border-amber-300';
-            return `<span class="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${cls}">${b}</span>`;
-          }).join('');
-        }
-
-        // Flip Button State
-        const flipBtn = document.getElementById('flipPageBtn');
-        flipBtn.disabled = !isMyTurn;
-        flipBtn.textContent = isMyTurn ? '📖 Flip Page' : `⏳ ${batName} is batting...`;
-
-        // Animate Book Spread if new play
-        if (matchData.lastPlay && matchData.lastPlay.id !== lastPlayIdSeen) {
-          lastPlayIdSeen = matchData.lastPlay.id;
-          triggerBookAnimation(matchData.lastPlay);
-        }
-        return;
-      }
-
-      if (matchData.status === 'innings_break') {
-        showSubScreen('inningsBreakScreen');
-        const s1 = matchData.scores[1];
-        document.getElementById('inningsBreakSummary').textContent = `1st Innings Score: ${s1.runs}/${s1.wickets} (${formatOvers(s1.balls)} ov)`;
-        document.getElementById('breakTargetScore').textContent = s1.runs + 1;
-
-        const btn = document.getElementById('startSecondInningsBtn');
-        const waitTxt = document.getElementById('waitingHostInningsText');
-        if (isHost) {
-          btn.classList.remove('hidden');
-          waitTxt.classList.add('hidden');
-        } else {
-          btn.classList.add('hidden');
-          waitTxt.classList.remove('hidden');
-        }
-        return;
-      }
-
-      if (matchData.status === 'finished') {
-        showSubScreen('summaryScreen');
-        document.getElementById('summaryHeadline').textContent = matchData.resultText || 'Match Over!';
-        document.getElementById('summarySubtext').textContent = `${matchData.config.wickets} Wickets • ${matchData.config.overs || 'Unlimited'} Overs`;
-
-        const firstBatRole = matchData.bowlingRole;
-        const secondBatRole = matchData.battingRole;
-        const s1 = matchData.scores[1];
-        const s2 = matchData.scores[2];
-
-        document.getElementById('sumInnings1Team').textContent = `${matchData[firstBatRole]?.name || '1st'} (1st)`;
-        document.getElementById('sumInnings1Score').textContent = `${s1.runs}/${s1.wickets}`;
-        document.getElementById('sumInnings1Overs').textContent = `${formatOvers(s1.balls)} ov`;
-
-        document.getElementById('sumInnings2Team').textContent = `${matchData[secondBatRole]?.name || '2nd'} (2nd)`;
-        document.getElementById('sumInnings2Score').textContent = `${s2.runs}/${s2.wickets}`;
-        document.getElementById('sumInnings2Overs').textContent = `${formatOvers(s2.balls)} ov`;
-
-        const playAgainBtn = document.getElementById('playAgainBtn');
-        const waitRematch = document.getElementById('waitingHostRematchText');
-        if (isHost) {
-          playAgainBtn.classList.remove('hidden');
-          waitRematch.classList.add('hidden');
-        } else {
-          playAgainBtn.classList.add('hidden');
-          waitRematch.classList.remove('hidden');
-        }
-
-        recordFinishedMatchStats();
+      // Animate Book Spread on new play
+      if (matchData.lastPlay && matchData.lastPlay.id !== lastPlayIdSeen) {
+        lastPlayIdSeen = matchData.lastPlay.id;
+        animateBookPlay(matchData.lastPlay);
       }
     }
 
-    function triggerBookAnimation(play) {
+    function animateBookPlay(play) {
       const leaf = document.getElementById('flippingLeaf');
       leaf.classList.remove('hidden');
       leaf.classList.remove('flipping-leaf');
       void leaf.offsetWidth;
       leaf.classList.add('flipping-leaf');
       setTimeout(() => leaf.classList.add('hidden'), 460);
-
-      playPageFlipSound();
 
       document.getElementById('leftPageNum').textContent = play.page - 1;
       document.getElementById('rightPageNum').textContent = play.page;
@@ -1613,117 +1648,155 @@
       badge.classList.add('animate-pop');
 
       if (play.isOut) {
+        badge.className = 'inline-block px-4 py-2 rounded-2xl bg-rose-100 text-rose-700 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm animate-pop';
         badge.textContent = 'OUT!';
-        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-rose-100 text-rose-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
         sub.textContent = `Page ${play.page} ends in 0 — Wicket!`;
-        playOutSound();
+        playSound('wicket');
       } else if (play.runs === 8) {
+        badge.className = 'inline-block px-4 py-2 rounded-2xl bg-amber-100 text-amber-800 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm animate-pop';
         badge.textContent = '8 RUNS!';
-        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-amber-100 text-amber-800 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
-        sub.textContent = `Page ${play.page} ends in 8 — Mega Hit!`;
-        playBoundarySound();
+        sub.textContent = `Page ${play.page} ends in 8 — Mega Shot!`;
+        playSound('boundary');
       } else if (play.runs === 6) {
-        badge.textContent = 'SIX! +6';
-        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-indigo-100 text-indigo-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
-        sub.textContent = `Page ${play.page} — Maximum!`;
-        playBoundarySound();
+        badge.className = 'inline-block px-4 py-2 rounded-2xl bg-indigo-100 text-indigo-700 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm animate-pop';
+        badge.textContent = 'SIXER! +6';
+        sub.textContent = `Page ${play.page} ends in 6`;
+        playSound('boundary');
       } else if (play.runs === 4) {
+        badge.className = 'inline-block px-4 py-2 rounded-2xl bg-emerald-100 text-emerald-700 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm animate-pop';
         badge.textContent = 'FOUR! +4';
-        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-emerald-100 text-emerald-700 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
-        sub.textContent = `Page ${play.page} — Boundary!`;
-        playBoundarySound();
+        sub.textContent = `Page ${play.page} ends in 4`;
+        playSound('boundary');
       } else {
-        badge.textContent = `+2 RUNS`;
-        badge.className = 'animate-pop inline-block px-4 py-2 rounded-2xl bg-stone-100 text-stone-800 font-extrabold text-2xl sm:text-3xl tracking-tight shadow-sm';
-        sub.textContent = `Page ${play.page} — Good running!`;
+        badge.className = 'inline-block px-4 py-2 rounded-2xl bg-stone-100 text-stone-800 font-extrabold text-xl sm:text-3xl tracking-tight shadow-sm animate-pop';
+        badge.textContent = '+2 RUNS';
+        sub.textContent = `Page ${play.page} ends in 2`;
+        playSound('flip');
       }
     }
 
-    function recordFinishedMatchStats() {
-      if (statsRecordedForCurrentMatch || !currentUser || !matchData) return;
-      statsRecordedForCurrentMatch = true;
+    function renderInningsBreakScreen() {
+      const s1 = matchData.scores[1];
+      const firstBatName = matchData.battingRole === 'host' ? matchData.host.name : matchData.guest.name;
+      document.getElementById('inningsBreakSummary').textContent = `${firstBatName} scored ${s1.runs}/${s1.wickets}`;
+      document.getElementById('breakTargetScore').textContent = s1.runs + 1;
 
-      const s = currentUser.stats;
-      const firstBatRole = matchData.bowlingRole;
-      const secondBatRole = matchData.battingRole;
-      const myInnings = myRole === firstBatRole ? matchData.scores[1] : matchData.scores[2];
-      const oppInnings = myRole === firstBatRole ? matchData.scores[2] : matchData.scores[1];
-      const oppRole = myRole === 'host' ? 'guest' : 'host';
-      const oppName = matchData[oppRole]?.name || 'Opponent';
-
-      s.matches += 1;
-      let res = 'TIE';
-      if (matchData.winnerRole === myRole) {
-        s.wins += 1;
-        res = 'WIN';
-      } else if (matchData.winnerRole !== 'tie') {
-        s.losses += 1;
-        res = 'LOSS';
+      const btn = document.getElementById('startSecondInningsBtn');
+      const waitTxt = document.getElementById('waitingHostInningsText');
+      if (isHost) {
+        btn.classList.remove('hidden');
+        waitTxt.classList.add('hidden');
       } else {
-        s.ties += 1;
+        btn.classList.add('hidden');
+        waitTxt.classList.remove('hidden');
       }
+    }
 
-      s.batRuns += myInnings.runs;
-      s.batBalls += myInnings.balls;
-      s.batOuts += myInnings.wickets;
-      if (myInnings.runs > s.highScore) s.highScore = myInnings.runs;
+    function startSecondInnings() {
+      if (!isHost || !matchData) return;
+      const prevBat = matchData.battingRole;
+      matchData.battingRole = matchData.bowlingRole;
+      matchData.bowlingRole = prevBat;
+      matchData.innings = 2;
+      matchData.status = 'playing';
+      matchData.lastPlay = null;
+      syncStateToGuest();
+      renderMatchState();
+    }
 
-      s.bowlWickets += oppInnings.wickets;
-      s.bowlBalls += oppInnings.balls;
-      s.bowlRuns += oppInnings.runs;
+    function renderSummaryScreen() {
+      const s1 = matchData.scores[1];
+      const s2 = matchData.scores[2];
+      const firstBatRole = matchData.toss.winnerRole === 'host'
+        ? (matchData.toss.decision === 'bat' ? 'host' : 'guest')
+        : (matchData.toss.decision === 'bat' ? 'guest' : 'host');
+      const firstTeamName = firstBatRole === 'host' ? matchData.host.name : matchData.guest.name;
+      const secondTeamName = firstBatRole === 'host' ? matchData.guest.name : matchData.host.name;
 
-      myInnings.history.forEach(item => {
-        const key = item === 'W' ? '0' : item;
-        if (s.outcomes[key] !== undefined) s.outcomes[key] += 1;
-      });
+      document.getElementById('summaryHeadline').textContent = matchData.winnerRole === 'tie' ? 'Match Tied!' : 'Match Complete!';
+      document.getElementById('summarySubtext').textContent = matchData.resultText;
 
-      s.history.unshift({
-        opponent: oppName,
-        result: res,
-        summary: `${myInnings.runs}/${myInnings.wickets} vs ${oppInnings.runs}/${oppInnings.wickets}`,
-        date: new Date().toLocaleDateString()
-      });
-      if (s.history.length > 25) s.history.pop();
+      document.getElementById('sumInnings1Team').textContent = firstTeamName;
+      document.getElementById('sumInnings1Score').textContent = `${s1.runs}/${s1.wickets}`;
+      document.getElementById('sumInnings1Overs').textContent = `${Math.floor(s1.balls / 6)}.${s1.balls % 6} ov`;
 
-      persistCurrentUserStats();
+      document.getElementById('sumInnings2Team').textContent = secondTeamName;
+      document.getElementById('sumInnings2Score').textContent = `${s2.runs}/${s2.wickets}`;
+      document.getElementById('sumInnings2Overs').textContent = `${Math.floor(s2.balls / 6)}.${s2.balls % 6} ov`;
 
-      // Sync updated profile to opponent
-      sendPeerMessage({
-        type: 'PROFILE_SYNC',
-        profile: {
-          username: currentUser.username,
-          avatar: currentUser.avatar,
-          club: currentUser.club,
-          stats: currentUser.stats
-        }
-      });
+      const playAgainBtn = document.getElementById('playAgainBtn');
+      const waitRematchTxt = document.getElementById('waitingHostRematchText');
+      if (isHost) {
+        playAgainBtn.classList.remove('hidden');
+        waitRematchTxt.classList.add('hidden');
+      } else {
+        playAgainBtn.classList.add('hidden');
+        waitRematchTxt.classList.remove('hidden');
+      }
+    }
+
+    function playAgain() {
+      if (!isHost || !matchData) return;
+      statsRecordedForCurrentMatch = false;
+      matchData.status = 'toss';
+      matchData.toss = {
+        caller: Math.random() < 0.5 ? 'host' : 'guest',
+        call: null,
+        result: null,
+        winnerRole: null,
+        decision: null
+      };
+      matchData.innings = 1;
+      matchData.battingRole = null;
+      matchData.bowlingRole = null;
+      matchData.scores = {
+        1: { runs: 0, wickets: 0, balls: 0, history: [] },
+        2: { runs: 0, wickets: 0, balls: 0, history: [] }
+      };
+      matchData.lastPlay = null;
+      matchData.winnerRole = null;
+      matchData.resultText = '';
+
+      syncStateToGuest();
+      renderMatchState();
+    }
+
+    function sendReaction(text) {
+      if (!conn || !conn.open) return showToast('Connect to a match first!', 'error');
+      const senderName = currentUser ? currentUser.username : 'Player';
+      conn.send({ type: 'REACTION', senderName, text });
+      showToast(`You: ${text}`, 'reaction');
     }
 
     // ==========================================
-    // 4. UTILITIES, CLIPBOARD & SOUND EFFECTS
+    // 4. UTILITIES (CLIPBOARD, SOUND, TOASTS)
     // ==========================================
-    function copyTextFallback(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+    function copyTextFallback(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('Copy failed. Please copy manually.', 'error');
+      }
+      document.body.removeChild(textarea);
     }
 
     function copyRoomCode() {
       if (!currentRoomCode) return;
-      copyTextFallback(currentRoomCode);
-      showToast(`Copied code: ${currentRoomCode}`, 'success');
+      copyTextFallback(currentRoomCode, `Copied Room Code: ${currentRoomCode}`);
     }
 
     function copyInviteLink() {
       if (!currentRoomCode) return;
-      const url = `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`;
-      copyTextFallback(url);
-      showToast('Invite link copied!', 'success');
+      const base = window.location.href.split('?')[0];
+      const link = `${base}?room=${encodeURIComponent(currentRoomCode)}`;
+      copyTextFallback(link, 'Invite link copied!');
     }
 
     function checkInviteUrlParam() {
@@ -1731,25 +1804,8 @@
       const room = params.get('room');
       if (room) {
         document.getElementById('joinCodeInput').value = room.toUpperCase();
+        showToast(`Room ${room.toUpperCase()} pre-filled! Click Join Room.`, 'info');
       }
-    }
-
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const el = document.createElement('div');
-      let colors = 'bg-stone-900 text-white';
-      if (type === 'success') colors = 'bg-emerald-600 text-white';
-      else if (type === 'error') colors = 'bg-rose-600 text-white';
-      else if (type === 'reaction') colors = 'bg-amber-600 text-white font-bold';
-
-      el.className = `pointer-events-auto px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm ${colors} animate-pop`;
-      el.textContent = message;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transition = 'opacity 0.3s';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
     }
 
     function toggleSound() {
@@ -1757,44 +1813,84 @@
       document.getElementById('soundToggleBtn').textContent = soundEnabled ? '🔊 Sound On' : '🔇 Muted';
     }
 
-    function getAudioCtx() {
-      if (!soundEnabled) return null;
-      if (!audioCtx) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (AudioContext) audioCtx = new AudioContext();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-      return audioCtx;
+    function playSound(type) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'flip') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } else if (type === 'boundary') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'wicket') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(75, now + 0.35);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        } else if (type === 'reaction') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(700, now);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+      } catch (e) {}
     }
 
-    function playTone(freq, duration, type = 'sine', gainVal = 0.08) {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      gain.gain.setValueAtTime(gainVal, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + duration);
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-stone-900 text-white border-stone-700',
+        reaction: 'bg-amber-100 text-amber-950 border-amber-300 font-bold'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-lg text-xs font-medium animate-pop ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
     }
 
-    function playPageFlipSound() { playTone(320, 0.08, 'triangle', 0.05); }
-    function playBoundarySound() {
-      playTone(523, 0.12, 'sine', 0.08);
-      setTimeout(() => playTone(659, 0.16, 'sine', 0.08), 90);
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
     }
-    function playOutSound() {
-      playTone(220, 0.18, 'sawtooth', 0.07);
-      setTimeout(() => playTone(150, 0.25, 'sawtooth', 0.07), 120);
-    }
-    function playReactionSound() { playTone(784, 0.1, 'sine', 0.05); }
 
-    // Auto-restore saved session on page load
-    window.onload = function () {
+    // Auto-restore session on load
+    window.addEventListener('DOMContentLoaded', () => {
       const savedKey = localStorage.getItem(SESSION_STORAGE_KEY);
       if (savedKey) {
         const users = getUsersMap();
@@ -1804,7 +1900,7 @@
         }
       }
       checkInviteUrlParam();
-    };
+    });
   </script>
 </body>
 </html>
